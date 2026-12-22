@@ -210,13 +210,12 @@ This is Foreman's first run on a repo other than itself, so expect setup problem
 - Keep replies to Ahmad short.
 - Text Ahmad may paste elsewhere: no em dashes, straight apostrophes.
 
-## 12. Open questions for Ahmad
+## 12. Settled questions
 
-None of these blocks M0.
+Ahmad left these choices to the builder on Dec 22, 2026. He can change any of them. The reasons are in DECISIONS.md.
 
-| Question | Needed by |
+| Question | Decision |
 |---|---|
-| Is it fine to leave out tax, RRSP refunds, inflation and currency conversion in v1? M0 assumes yes | M1 |
-| Should the public demo use prepared questions only (section 9), or also answer live ones through a free model tier, as the original handoff planned? | M2 |
-| Which models: Claude through the plan (section 9), or a local qwen3.8 and the Gemini free tier, as the original handoff planned? | M3 |
-| Create an empty `whatif` repo on GitHub | When M0 is ready to push |
+| Leave out tax, RRSP refunds, inflation and currency conversion in v1? | Yes |
+| What does the public demo answer? | Prepared questions only |
+| Which models? | Claude through Ahmad's plan |
