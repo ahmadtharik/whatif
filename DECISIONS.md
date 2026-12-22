@@ -25,3 +25,15 @@ The rules in HANDOFF.md say a negative surplus contributes nothing, then say ext
 ## Charts wait for M2 (Dec 22, 2026)
 
 Recharts, the planner's chart library, is not installed until something uses it.
+
+## Version 1 leaves out tax, RRSP refunds, inflation and currency conversion (Dec 22, 2026)
+
+Each one adds rules that are easy to get wrong, and the comparison between two plans is still useful without them. The page says they are left out.
+
+## The public demo uses prepared questions only (Dec 22, 2026)
+
+The other option was live questions through a free model tier. Free limits change and can run out, which would break the demo. Prepared questions cost nothing and still use the real calculator.
+
+## Claude through Ahmad's plan is the model (Dec 22, 2026)
+
+The other option was a local model plus a free online one. One provider is less to build and test, and it adds no cost. The model interface allows others later.
