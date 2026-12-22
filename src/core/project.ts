@@ -1,4 +1,4 @@
-import type { Assumptions, Change, MonthResult, ProjectionResult, Snapshot } from './types';
+import type { Assumptions, Change, MonthResult, ProjectionResult, Snapshot } from './types.ts';
 
 export const DEFAULT_ASSUMPTIONS: Assumptions = { annualReturn: 0.06, yearlyTfsaRoom: 7000, months: 60 };
 export const MAX_MONTHS = 360;

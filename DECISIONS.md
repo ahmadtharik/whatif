@@ -37,3 +37,19 @@ The other option was live questions through a free model tier. Free limits chang
 ## Claude through Ahmad's plan is the model (Dec 22, 2026)
 
 The other option was a local model plus a free online one. One provider is less to build and test, and it adds no cost. The model interface allows others later.
+
+## Income and expenses can change by an amount (Dec 22, 2026)
+
+The first design allowed a new amount or a percent. "Rent goes up $300" would then make the model add $300 to the current rent. Letting code do that keeps the model away from arithmetic. Calendar months such as "2027-07" are allowed for the same reason.
+
+## A different return applies to both plans when something else changes too (Dec 22, 2026)
+
+"Add $500 a month, at 4%" should show what the $500 does. If only the changed plan used 4%, the result would mix two effects. When the return is the only change, it is the thing being compared, so it applies to the changed plan only.
+
+## The default TFSA limit moves to $7,500 in M1 (Dec 22, 2026)
+
+That is the CRA's figure for 2027. The worked examples were made with $7,000, so their tests keep that number instead of new expected results.
+
+## Core files import each other with .ts endings (Dec 22, 2026)
+
+Node can then run the calculator directly, with no build. Foreman's reviewer uses this to check results without relying on the builder's tests.
