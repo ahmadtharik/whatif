@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { project } from '@/core/project';
+import type { Assumptions, Change, Snapshot } from '@/core/types';
+import { sam } from '@/snapshot/sam';
+
+const scenarios: Record<string, { changes?: Change[]; assumptions?: Partial<Assumptions> }> = {
+  'Current plan': {},
+  'Return 4%': { assumptions: { annualReturn: 0.04 } },
+  'Extra $500 a month to TFSA': { changes: [{ kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500 }] },
+  'Income -20% from month 7': { changes: [{ kind: 'incomePercent', percent: -0.2, fromMonth: 7 }] },
+  '$15,000 cost in month 12': { changes: [{ kind: 'oneOffCost', amount: 15000, month: 12 }] },
+};
+const run = (name: string) => project(sam, scenarios[name].changes, scenarios[name].assumptions);
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+describe('worked examples, HANDOFF.md section 6', () => {
+  it.each([
+    // case, month, TFSA, RRSP, cash, total, TFSA room, RRSP room
+    ['Current plan', 1, 19894.5, 11424.6, 12150, 43469.1, 21700, 17850],
+    ['Current plan', 12, 31167.72, 17144.52, 13800, 62112.24, 18800, 12900],
+    ['Current plan', 60, 85762.22, 37015.18, 32200, 154977.4, 6100, 0],
+    ['Return 4%', 60, 80229.88, 34196.62, 32200, 146626.5, 6100, 0],
+    ['Extra $500 a month to TFSA', 12, 37335.5, 17144.52, 7800, 62280.02, 12800, 12900],
+    ['Extra $500 a month to TFSA', 60, 88155.26, 37015.18, 31700, 156870.43, 5600, 0],
+    ['Income -20% from month 7', 12, 26428.83, 14775.08, 13020, 54223.9, 23480, 15240],
+    ['Income -20% from month 7', 60, 40069.28, 22017.45, 13980, 76066.72, 45720, 12360],
+    ['$15,000 cost in month 12', 12, 31167.72, 17144.52, -1200, 47112.24, 18800, 12900],
+    ['$15,000 cost in month 12', 60, 85762.22, 37015.18, 17200, 139977.4, 6100, 0],
+  ])('%s, month %i', (name, month, tfsa, rrsp, cash, total, tfsaRoom, rrspRoom) => {
+    const result = run(name).months[month];
+    expect({
+      month: result.month,
+      tfsa: cents(result.balances.TFSA),
+      rrsp: cents(result.balances.RRSP),
+      cash: cents(result.cash),
+      total: cents(result.total),
+      tfsaRoom: cents(result.rooms.TFSA),
+      rrspRoom: cents(result.rooms.RRSP),
+    }).toEqual({ month, tfsa, rrsp, cash, total, tfsaRoom, rrspRoom });
+  });
+
+  it.each([
+    // case, TFSA first capped, RRSP first capped, cash first below zero, emergency target reached
+    ['Current plan', 57, 41, null, 20],
+    ['Return 4%', 57, 41, null, 20],
+    ['Extra $500 a month to TFSA', 22, 41, null, 44],
+    ['Income -20% from month 7', null, null, null, null],
+    ['$15,000 cost in month 12', 57, 41, 12, 58],
+  ])('%s, key months', (name, tfsa, rrsp, cashBelowZero, emergencyTarget) => {
+    const result = run(name);
+    expect(result.firstCappedMonth).toEqual({ TFSA: tfsa, RRSP: rrsp });
+    expect(result.firstMonthCashBelowZero).toBe(cashBelowZero);
+    expect(result.emergencyTargetMonth).toBe(emergencyTarget);
+  });
+});
+
+describe('edge cases', () => {
+  const projectSam = (changes: Partial<Snapshot>, list: Change[] = [], months = 1) =>
+    project({ ...sam, ...changes }, list, { months });
+
+  it('keeps contributions in cash when there is no room', () => {
+    const result = projectSam({ rooms: { TFSA: 0, RRSP: 0 } });
+    expect(result.months[1].contributions).toEqual({ TFSA: 0, RRSP: 0 });
+    expect(result.months[1].cash).toBe(13500);
+    expect(result.firstCappedMonth).toEqual({ TFSA: 1, RRSP: 1 });
+  });
+
+  it('starts from zero balances', () => {
+    const result = projectSam({ balances: { TFSA: 0, RRSP: 0 }, emergencyFund: 0 }).months[1];
+    expect(result).toMatchObject({ balances: { TFSA: 900, RRSP: 450 }, cash: 150, total: 1500 });
+  });
+
+  it('takes a negative surplus from cash and contributes nothing', () => {
+    const result = projectSam({ monthlyExpenses: 7000 }, [], 25);
+    expect(result.months[1].contributions).toEqual({ TFSA: 0, RRSP: 0 });
+    expect(result.months[1].cash).toBe(11500);
+    expect(result.months[24].cash).toBe(0);
+    expect(result.firstMonthCashBelowZero).toBe(25);
+  });
+
+  it('still pays an extra contribution from cash when the surplus is negative', () => {
+    const extra: Change = { kind: 'extraContribution', account: 'RRSP', monthlyAmount: 200 };
+    const result = projectSam({ monthlyExpenses: 7000 }, [extra]).months[1];
+    expect(result.contributions).toEqual({ TFSA: 0, RRSP: 200 });
+    expect(result.cash).toBe(11300);
+  });
+
+  it('adds TFSA room, and no RRSP room, when the year crosses into January', () => {
+    const { months } = projectSam({ asOf: '2026-11-30' }, [], 14);
+    expect(months[1].rooms).toEqual({ TFSA: 21700, RRSP: 17850 });
+    expect(months[2].rooms).toEqual({ TFSA: 27800, RRSP: 17400 });
+    expect(months[14].rooms.TFSA - months[13].rooms.TFSA).toBe(7000 - 900);
+  });
+
+  it('adds January room in month 1 when the snapshot is from December', () => {
+    expect(projectSam({ asOf: '2026-12-01' }).months[1].rooms.TFSA).toBe(22600 + 7000 - 900);
+  });
+
+  it('counts a target that is already met as month 0', () => {
+    expect(projectSam({ emergencyFund: 15000 }).emergencyTargetMonth).toBe(0);
+  });
+
+  it('does not change the snapshot and never overdraws room', () => {
+    const before = structuredClone(sam);
+    for (const { rooms } of run('Extra $500 a month to TFSA').months) {
+      expect(Math.min(rooms.TFSA, rooms.RRSP)).toBeGreaterThanOrEqual(0);
+    }
+    expect(sam).toEqual(before);
+  });
+
+  it.each([0, 1.5, 361])('rejects a horizon of %d months', (months) => {
+    expect(() => project(sam, [], { months })).toThrow(RangeError);
+  });
+});
