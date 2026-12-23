@@ -78,3 +78,27 @@ export interface Comparison {
   /** Changed minus current at the last month. */
   difference: { TFSA: number; RRSP: number; cash: number; total: number };
 }
+
+export interface ChartPoint {
+  month: number;
+  /** Calendar month, such as "2027-02". */
+  date: string;
+  value: number;
+}
+
+export interface LineSeries {
+  key: 'current' | 'changed' | 'TFSA' | 'RRSP' | 'cash';
+  label: string;
+  points: ChartPoint[];
+}
+
+export interface BarSeries {
+  key: 'current' | 'changed';
+  label: string;
+  values: { TFSA: number; RRSP: number; cash: number; total: number };
+}
+
+/** Nothing is rounded, and cash below zero is kept as it is. */
+export type ChartData =
+  | { type: 'lines' | 'stacked' | 'room'; series: LineSeries[] }
+  | { type: 'bars'; month: number; date: string; series: BarSeries[] };
