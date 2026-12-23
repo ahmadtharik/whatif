@@ -30,11 +30,15 @@ export type Amount = { to: number } | { by: number } | { percent: number };
 
 /** Months count from 1. Changes to the same thing apply in the order listed. */
 export type Change =
-  | { kind: 'extraContribution'; account: InvestableAccount; monthlyAmount: number }
+  | { kind: 'extraContribution'; account: InvestableAccount; monthlyAmount: number; from: number }
   | { kind: 'income'; amount: Amount; from: number }
   | { kind: 'expenses'; amount: Amount; from: number }
+  /** Replaces the whole allocation from its start month. Fractions that sum to 1. */
+  | { kind: 'split'; allocation: { TFSA: number; RRSP: number; CASH: number }; from: number }
   /** One-off income goes to cash and is not split between accounts. */
-  | { kind: 'oneOff'; direction: 'cost' | 'income'; amount: number; month: number };
+  | { kind: 'oneOff'; direction: 'cost' | 'income'; amount: number; month: number }
+  /** Paid from cash, and capped together with the other contributions to that account in its month. */
+  | { kind: 'oneTimeContribution'; account: InvestableAccount; amount: number; month: number };
 
 export interface MonthResult {
   /** 0 is the starting position. */
