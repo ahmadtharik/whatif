@@ -2,7 +2,7 @@
 
 Ask a money question in plain English and get real numbers, with a chart built for that question. Tested code does the math, never the model.
 
-**Status: M0.** The calculator works and one page shows a sample plan as a table. Questions and charts come next. See [HANDOFF.md](HANDOFF.md) for the full plan.
+**Status: M1.** The calculator can check a structured query, compare two plans and prepare the data for a chart. The one page still shows only a sample plan as a table. The chat panel and charts come next. See [HANDOFF.md](HANDOFF.md) for the full plan.
 
 ## Run it
 

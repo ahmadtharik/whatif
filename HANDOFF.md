@@ -83,7 +83,7 @@ interface Snapshot {
 **Assumptions**, always shown with the result and changeable in a question:
 
 - Investment return: 6% a year by default. Cash earns 0%.
-- New TFSA room each January: $7,000 by default. This is a planning assumption, not a prediction. The official 2027 limit is $7,500 (CRA, checked Dec 22, 2026), so M1 changes the default to that. The examples in section 6 keep $7,000. No RRSP room is ever added, as in the planner.
+- New TFSA room each January: $7,500 by default, the official 2027 limit (CRA, checked Dec 22, 2026). Using it for later years is a planning assumption, not a prediction. The examples in section 6 keep $7,000. No RRSP room is ever added, as in the planner.
 - Horizon: 5 years by default, 30 at most.
 
 **Each month, in this order:**
@@ -146,7 +146,7 @@ These came from a separate throwaway script that follows section 5. Use them as 
 
 ## 7. Milestones
 
-Each milestone from M1 on has a spec in `specs/`. Approved plans go in `plans/`.
+Each milestone from M1 on has a spec in `specs/`. Approved plans go in `plans/`, and run reports in `reports/`.
 
 | | What | Built by | Done when |
 |---|---|---|---|

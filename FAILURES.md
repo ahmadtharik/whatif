@@ -17,3 +17,7 @@ Foreman merges only after it sees the checks pass on GitHub. Its tokens can reac
 ## Git could not push without asking which account to use (Dec 23, 2026)
 
 This computer has two saved GitHub sign-ins, and Foreman runs git where nobody can answer a question. Foreman refuses to start in that case. Found by running its start-up check before the first run. Fixed by naming the account in this repo's git settings, the same fix Foreman needed for its own repo.
+
+## A leftover test server blocked Foreman's reviews (Dec 23, 2026)
+
+The builder of the first M1 ticket started the app to check its work, and the server kept running after the builder finished. It held port 4173, so five reviews in a row could not start the app. That cost about 24 minutes. The sixth got through by using another port. The server also kept Foreman from deleting that ticket's working copy. Not fixed yet: Foreman should stop anything a build or review leaves running, or give each one its own port. Until then, check that port 4173 is free before a run. Details are in `reports/001.md`.
