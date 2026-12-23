@@ -4,7 +4,7 @@ import { describeQuery } from '../core/describe.ts';
 import { keyFacts, type KeyFact } from '../core/facts.ts';
 import { formatMonth } from '../core/format.ts';
 import { parseQuery } from '../core/query.ts';
-import type { ChartData, Snapshot } from '../core/types.ts';
+import type { ChartData, ChartRequest, Snapshot } from '../core/types.ts';
 import type { Question } from './types.ts';
 
 /** What `ask` returns: a raw query for `parseQuery`, or a plain message to show as it is. */
@@ -14,7 +14,7 @@ export type Ask = (question: Question) => Promise<Answer>;
 
 /** A worked-out answer, or a plain sentence when there is none. */
 export type Outcome =
-  | { kind: 'result'; reading: string; facts: KeyFact[]; chart: ChartData }
+  | { kind: 'result'; reading: string; facts: KeyFact[]; chart: ChartData; figure: Figure }
   | { kind: 'sentence'; text: string };
 
 export const INVALID_SENTENCE = 'Sorry, that question could not be read, so there is no answer. Try another question.';
@@ -26,12 +26,41 @@ export function readAnswer(answer: Answer, snapshot: Snapshot): Outcome {
   const parsed = parseQuery(answer.input, snapshot);
   if (!parsed.ok) return { kind: 'sentence', text: INVALID_SENTENCE };
   const comparison = compare(snapshot, parsed.query);
+  const chart = buildChart(snapshot, comparison, parsed.query.chart);
   return {
     kind: 'result',
     reading: describeQuery(parsed.query, snapshot),
     facts: keyFacts(snapshot, comparison),
-    chart: buildChart(snapshot, comparison, parsed.query.chart),
+    chart,
+    figure: describeChart(parsed.query.chart, chart, snapshot),
   };
+}
+
+/** What a chart shows: its accessible name, and what its values are, for the tooltip. */
+export interface Figure {
+  name: string;
+  measure: string;
+}
+
+const BOTH_PLANS = 'current plan and changed plan';
+
+export function describeChart(request: ChartRequest, chart: ChartData, snapshot: Snapshot): Figure {
+  switch (request.type) {
+    case 'lines': {
+      const measure = request.metric === 'total' ? 'Total' : request.metric === 'cash' ? 'Cash' : request.metric;
+      return { name: `${measure}, ${BOTH_PLANS}`, measure };
+    }
+    case 'room': {
+      const measure = `${request.account} room left`;
+      return { name: `${measure}, ${BOTH_PLANS}`, measure };
+    }
+    case 'stacked':
+      return { name: 'TFSA, RRSP and Cash by month', measure: 'Balances' };
+    case 'bars': {
+      const month = chart.type === 'bars' ? ` in ${formatMonth(snapshot, chart.month)}` : '';
+      return { name: `Balances${month}, ${BOTH_PLANS}`, measure: `Balance${month}` };
+    }
+  }
 }
 
 /** Asks, then reads the answer. A failing `ask` or calculation becomes a plain sentence. */

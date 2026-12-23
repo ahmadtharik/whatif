@@ -5,6 +5,7 @@ import { compare } from '@/core/compare';
 import { parseQuery } from '@/core/query';
 import type { Query } from '@/core/types';
 import { answerQuestion, chartTable, FAILED_SENTENCE, INVALID_SENTENCE, type Ask, type Outcome } from '@/panel/answer';
+import { formatCents, formatShortDollars } from '@/panel/format';
 import { questions } from '@/panel/questions';
 import type { Question } from '@/panel/types';
 import { AnswerCard } from '@/panel/WhatIfPanel';
@@ -69,6 +70,46 @@ describe('an answer', () => {
     const text = visibleText(car, await answerQuestion(prepared, car, sam));
     expect(text).toContain('Warning: Cash goes below zero in January 2028.');
     expect(text).toContain('Show table');
+  });
+});
+
+describe('the chart of an answer', () => {
+  it('is named for what it shows', async () => {
+    const names = await Promise.all(
+      questions.map(async (question) => {
+        const outcome = await answerQuestion(prepared, question, sam);
+        return outcome.kind === 'result' ? outcome.figure.name : outcome.text;
+      }),
+    );
+    expect(names).toEqual([
+      'Total, current plan and changed plan',
+      'Total, current plan and changed plan',
+      'Total, current plan and changed plan',
+      'TFSA room left, current plan and changed plan',
+      'Cash, current plan and changed plan',
+      'Balances in January 2032, current plan and changed plan',
+      'Total, current plan and changed plan',
+      'TFSA, RRSP and Cash by month',
+    ]);
+  });
+
+  it('is shown above the key facts', async () => {
+    const html = renderToStaticMarkup(
+      <AnswerCard entry={{ id: 0, question: car, outcome: await answerQuestion(prepared, car, sam) }} snapshot={sam} />,
+    );
+    expect(html).toContain('<figure');
+    expect(html.indexOf('<figure')).toBeLessThan(html.indexOf('Key facts'));
+  });
+
+  it('has short dollar amounts on its axis and amounts to the cent in its tooltip', () => {
+    expect([150_000, 157_125.84, 1_250_000, -2_500, 0].map(formatShortDollars)).toEqual([
+      '$150K',
+      '$157.1K',
+      '$1.3M',
+      '-$2.5K',
+      '$0',
+    ]);
+    expect([154_998.97, -1_200, 0].map(formatCents)).toEqual(['$154,998.97', '-$1,200.00', '$0.00']);
   });
 });
 
