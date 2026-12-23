@@ -17,6 +17,7 @@ npm run dev
 |---|---|
 | `npm run check` | Type check and tests |
 | `npm run build` | Production build |
+| `npm run test:ui` | Browser tests, in the Chrome installed on your computer. Builds and serves the app on port 4174 |
 | `npm run start:test` | Builds and serves the app on `PORT` (default 4173) with sample data and a fake model. `GET /api/health` answers when it is up |
 
 ## Where things are
@@ -27,6 +28,7 @@ npm run dev
 | `src/snapshot/` | The data it runs on. Sam, the sample person, is made up |
 | `src/agent/` | The model interface. Only a fake model so far |
 | `src/app/` | The site |
+| `e2e/` | Browser tests |
 
 ## Limits
 
