@@ -71,3 +71,10 @@ export interface ProjectionResult {
   firstMonthCashBelowZero: number | null;
   emergencyTargetMonth: number | null;
 }
+
+export interface Comparison {
+  current: ProjectionResult;
+  changed: ProjectionResult;
+  /** Changed minus current at the last month. */
+  difference: { TFSA: number; RRSP: number; cash: number; total: number };
+}
