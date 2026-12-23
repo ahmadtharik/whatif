@@ -1,0 +1,82 @@
+import { buildChart } from '../core/chart.ts';
+import { compare } from '../core/compare.ts';
+import { describeQuery } from '../core/describe.ts';
+import { keyFacts, type KeyFact } from '../core/facts.ts';
+import { formatMonth } from '../core/format.ts';
+import { parseQuery } from '../core/query.ts';
+import type { ChartData, Snapshot } from '../core/types.ts';
+import type { Question } from './types.ts';
+
+/** What `ask` returns: a raw query for `parseQuery`, or a plain message to show as it is. */
+export type Answer = { kind: 'query'; input: unknown } | { kind: 'message'; text: string };
+
+export type Ask = (question: Question) => Promise<Answer>;
+
+/** A worked-out answer, or a plain sentence when there is none. */
+export type Outcome =
+  | { kind: 'result'; reading: string; facts: KeyFact[]; chart: ChartData }
+  | { kind: 'sentence'; text: string };
+
+export const INVALID_SENTENCE = 'Sorry, that question could not be read, so there is no answer. Try another question.';
+export const FAILED_SENTENCE = 'Sorry, something went wrong while answering. Try again or pick another question.';
+
+/** Turns an answer into what the panel shows. Never throws. */
+export function readAnswer(answer: Answer, snapshot: Snapshot): Outcome {
+  if (answer.kind === 'message') return { kind: 'sentence', text: answer.text };
+  const parsed = parseQuery(answer.input, snapshot);
+  if (!parsed.ok) return { kind: 'sentence', text: INVALID_SENTENCE };
+  const comparison = compare(snapshot, parsed.query);
+  return {
+    kind: 'result',
+    reading: describeQuery(parsed.query, snapshot),
+    facts: keyFacts(snapshot, comparison),
+    chart: buildChart(snapshot, comparison, parsed.query.chart),
+  };
+}
+
+/** Asks, then reads the answer. A failing `ask` or calculation becomes a plain sentence. */
+export async function answerQuestion(ask: Ask, question: Question, snapshot: Snapshot): Promise<Outcome> {
+  let answer: Answer;
+  try {
+    answer = await ask(question);
+  } catch {
+    return { kind: 'sentence', text: FAILED_SENTENCE };
+  }
+  try {
+    return readAnswer(answer, snapshot);
+  } catch {
+    return { kind: 'sentence', text: FAILED_SENTENCE };
+  }
+}
+
+/** The chart data as table rows. Amounts are as in the chart data, not rounded. */
+export interface Table {
+  caption: string;
+  columns: string[];
+  rows: { label: string; values: number[] }[];
+}
+
+export function chartTable(chart: ChartData, snapshot: Snapshot): Table {
+  if (chart.type === 'bars') {
+    const accounts = [
+      ['TFSA', 'TFSA'],
+      ['RRSP', 'RRSP'],
+      ['Cash', 'cash'],
+      ['Total', 'total'],
+    ] as const;
+    return {
+      caption: `Balances in ${formatMonth(snapshot, chart.month)}`,
+      columns: ['Account', ...chart.series.map((s) => s.label)],
+      rows: accounts.map(([label, key]) => ({ label, values: chart.series.map((s) => s.values[key]) })),
+    };
+  }
+  const [first] = chart.series;
+  return {
+    caption: chart.type === 'room' ? 'Contribution room by month' : 'Balances by month',
+    columns: ['Month', ...chart.series.map((s) => s.label)],
+    rows: first.points.map((point, index) => ({
+      label: formatMonth(snapshot, point.month),
+      values: chart.series.map((s) => s.points[index].value),
+    })),
+  };
+}
