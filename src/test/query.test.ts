@@ -134,6 +134,7 @@ describe('parseQuery: the validation table, both sides of each limit', () => {
   it('to may be 0 but not below', () => {
     expect(income({ to: 0 })).toBe('ok');
     expect(income({ to: -1 })).toBe('changes[0].amount.to');
+    expect(income({ to: 10_000_000 })).toBe('ok');
     expect(income({ to: 10_000_001 })).toBe('changes[0].amount.to');
   });
 
@@ -141,6 +142,10 @@ describe('parseQuery: the validation table, both sides of each limit', () => {
     expect(income({ by: -1 })).toBe('ok');
     expect(income({ by: 0 })).toBe('changes[0].amount.by');
     expect(income({ by: NaN })).toBe('changes[0].amount.by');
+    expect(income({ by: 10_000_000 })).toBe('ok');
+    expect(income({ by: 10_000_001 })).toBe('changes[0].amount.by');
+    // -10,000,000 passes the amount check, so only the below-0 check (path `changes`) is left.
+    expect(withChanges([{ kind: 'expenses', amount: { by: -10_000_000 } }])).toBe('changes');
     expect(withChanges([{ kind: 'expenses', amount: { by: -10_000_001 } }])).toBe('changes[0].amount.by');
   });
 
@@ -230,6 +235,9 @@ describe('parseQuery: the validation table, both sides of each limit', () => {
   it('keeps income and expenses at 0 or above after all changes', () => {
     expect(income({ by: -6500 })).toBe('ok');
     expect(income({ by: -6501 })).toBe('changes');
+    // Up to half a cent below 0 counts as rounding, not as falling below 0.
+    expect(income({ by: -6500.004 })).toBe('ok');
+    expect(income({ by: -6500.006 })).toBe('changes');
     expect(withChanges([{ kind: 'expenses', amount: { by: -5000 } }])).toBe('ok');
     expect(withChanges([{ kind: 'expenses', amount: { by: -5001 } }])).toBe('changes');
     // Changes add up month by month: -3,000 from month 1, then -3,501 more from month 60.
@@ -260,6 +268,8 @@ describe('parseQuery: charts', () => {
   it.each([
     [{ type: 'lines', metric: 'cash' }, 'ok'],
     [{ type: 'lines', metric: 'TFSA' }, 'ok'],
+    [{ type: 'lines', metric: 'RRSP' }, 'ok'],
+    [{ type: 'lines', metric: 'total' }, 'ok'],
     [{ type: 'lines' }, 'chart.metric'],
     [{ type: 'lines', metric: 'debt' }, 'chart.metric'],
     [{ type: 'stacked', plan: 'changed' }, 'ok'],
