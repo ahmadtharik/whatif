@@ -25,12 +25,16 @@ export interface Assumptions {
   months: number;
 }
 
-/** Months count from 1. */
+/** A new amount, an amount added (negative to subtract), or a fraction of the amount at that point (-0.2 is 20% less). */
+export type Amount = { to: number } | { by: number } | { percent: number };
+
+/** Months count from 1. Changes to the same thing apply in the order listed. */
 export type Change =
   | { kind: 'extraContribution'; account: InvestableAccount; monthlyAmount: number }
-  /** -0.2 means 20% less than the snapshot's income. */
-  | { kind: 'incomePercent'; percent: number; fromMonth: number }
-  | { kind: 'oneOffCost'; amount: number; month: number };
+  | { kind: 'income'; amount: Amount; from: number }
+  | { kind: 'expenses'; amount: Amount; from: number }
+  /** One-off income goes to cash and is not split between accounts. */
+  | { kind: 'oneOff'; direction: 'cost' | 'income'; amount: number; month: number };
 
 export interface MonthResult {
   /** 0 is the starting position. */

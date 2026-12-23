@@ -8,8 +8,8 @@ const scenarios: Record<string, { changes?: Change[]; assumptions?: Partial<Assu
   'Current plan': {},
   'Return 4%': { assumptions: { annualReturn: 0.04 } },
   'Extra $500 a month to TFSA': { changes: [{ kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500 }] },
-  'Income -20% from month 7': { changes: [{ kind: 'incomePercent', percent: -0.2, fromMonth: 7 }] },
-  '$15,000 cost in month 12': { changes: [{ kind: 'oneOffCost', amount: 15000, month: 12 }] },
+  'Income -20% from month 7': { changes: [{ kind: 'income', amount: { percent: -0.2 }, from: 7 }] },
+  '$15,000 cost in month 12': { changes: [{ kind: 'oneOff', direction: 'cost', amount: 15000, month: 12 }] },
 };
 /** The worked examples in HANDOFF.md section 6 were made with $7,000 of yearly TFSA room. */
 const HANDOFF_TFSA_ROOM = 7000;
@@ -55,6 +55,69 @@ describe('worked examples, HANDOFF.md section 6', () => {
     expect(result.firstCappedMonth).toEqual({ TFSA: tfsa, RRSP: rrsp });
     expect(result.firstMonthCashBelowZero).toBe(cashBelowZero);
     expect(result.emergencyTargetMonth).toBe(emergencyTarget);
+  });
+});
+
+describe('changes to income, expenses and one-offs', () => {
+  // Sam in month 1 with no change: income 6,500, expenses 5,000, surplus 1,500,
+  // 60% (900) to TFSA, 30% (450) to RRSP, 10% (150) stays in cash on top of 12,000.
+  const month1 = (changes: Change[]) => project(sam, changes, { months: 1, yearlyTfsaRoom: HANDOFF_TFSA_ROOM }).months[1];
+
+  it.each<[string, Change, number, number, number]>([
+    // name, change, TFSA contribution, RRSP contribution, cash
+    ['income to 7,000', { kind: 'income', amount: { to: 7000 }, from: 1 }, 1200, 600, 12200],
+    ['income by -500', { kind: 'income', amount: { by: -500 }, from: 1 }, 600, 300, 12100],
+    ['income -20%', { kind: 'income', amount: { percent: -0.2 }, from: 1 }, 120, 60, 12020],
+    ['expenses to 5,300', { kind: 'expenses', amount: { to: 5300 }, from: 1 }, 720, 360, 12120],
+    ['expenses by 300', { kind: 'expenses', amount: { by: 300 }, from: 1 }, 720, 360, 12120],
+    ['expenses +10%', { kind: 'expenses', amount: { percent: 0.1 }, from: 1 }, 600, 300, 12100],
+  ])('%s', (_name, change, tfsa, rrsp, cash) => {
+    const result = month1([change]);
+    expect(result.contributions.TFSA).toBeCloseTo(tfsa, 9);
+    expect(result.contributions.RRSP).toBeCloseTo(rrsp, 9);
+    expect(result.cash).toBeCloseTo(cash, 9);
+  });
+
+  it('starts a change in its start month, not before', () => {
+    const { months } = project(sam, [{ kind: 'income', amount: { to: 7000 }, from: 2 }], { months: 2 });
+    expect(months[1].cash).toBeCloseTo(12150, 9);
+    // Surplus 2,000 in month 2: 200 more cash.
+    expect(months[2].cash).toBeCloseTo(12350, 9);
+  });
+
+  it('applies changes to the same thing in the order listed', () => {
+    // (6,500 + 500) * 1.1 = 7,700: surplus 2,700, cash +270.
+    expect(month1([
+      { kind: 'income', amount: { by: 500 }, from: 1 },
+      { kind: 'income', amount: { percent: 0.1 }, from: 1 },
+    ]).cash).toBeCloseTo(12270, 9);
+    // 6,500 * 1.1 + 500 = 7,650: surplus 2,650, cash +265.
+    expect(month1([
+      { kind: 'income', amount: { percent: 0.1 }, from: 1 },
+      { kind: 'income', amount: { by: 500 }, from: 1 },
+    ]).cash).toBeCloseTo(12265, 9);
+    // 6,000 - 200 = 5,800: surplus 700, cash +70. The other way round, 6,000: surplus 500, cash +50.
+    expect(month1([
+      { kind: 'expenses', amount: { to: 6000 }, from: 1 },
+      { kind: 'expenses', amount: { by: -200 }, from: 1 },
+    ]).cash).toBeCloseTo(12070, 9);
+    expect(month1([
+      { kind: 'expenses', amount: { by: -200 }, from: 1 },
+      { kind: 'expenses', amount: { to: 6000 }, from: 1 },
+    ]).cash).toBeCloseTo(12050, 9);
+  });
+
+  it('adds one-off income to cash only, in its month', () => {
+    const { months } = project(sam, [{ kind: 'oneOff', direction: 'income', amount: 5000, month: 2 }], { months: 2 });
+    expect(months[1].cash).toBeCloseTo(12150, 9);
+    expect(months[2].contributions).toEqual({ TFSA: 900, RRSP: 450 });
+    expect(months[2].cash).toBeCloseTo(12300 + 5000, 9);
+  });
+
+  it('takes a one-off cost from cash only', () => {
+    const result = month1([{ kind: 'oneOff', direction: 'cost', amount: 2000, month: 1 }]);
+    expect(result.contributions).toEqual({ TFSA: 900, RRSP: 450 });
+    expect(result.cash).toBeCloseTo(12150 - 2000, 9);
   });
 });
 
