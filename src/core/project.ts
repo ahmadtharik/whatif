@@ -1,6 +1,7 @@
+import { TFSA_LIMIT } from './tfsa-limit.ts';
 import type { Assumptions, Change, MonthResult, ProjectionResult, Snapshot } from './types.ts';
 
-export const DEFAULT_ASSUMPTIONS: Assumptions = { annualReturn: 0.06, yearlyTfsaRoom: 7000, months: 60 };
+export const DEFAULT_ASSUMPTIONS: Assumptions = { annualReturn: 0.06, yearlyTfsaRoom: TFSA_LIMIT.amount, months: 60 };
 export const MAX_MONTHS = 360;
 
 /** Half a cent. Keeps floating-point noise from counting as a real difference. */

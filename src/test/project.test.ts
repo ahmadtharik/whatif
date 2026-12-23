@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { project } from '@/core/project';
+import { DEFAULT_ASSUMPTIONS, project } from '@/core/project';
+import { TFSA_LIMIT } from '@/core/tfsa-limit';
 import type { Assumptions, Change, Snapshot } from '@/core/types';
 import { sam } from '@/snapshot/sam';
 
@@ -10,7 +11,10 @@ const scenarios: Record<string, { changes?: Change[]; assumptions?: Partial<Assu
   'Income -20% from month 7': { changes: [{ kind: 'incomePercent', percent: -0.2, fromMonth: 7 }] },
   '$15,000 cost in month 12': { changes: [{ kind: 'oneOffCost', amount: 15000, month: 12 }] },
 };
-const run = (name: string) => project(sam, scenarios[name].changes, scenarios[name].assumptions);
+/** The worked examples in HANDOFF.md section 6 were made with $7,000 of yearly TFSA room. */
+const HANDOFF_TFSA_ROOM = 7000;
+const run = (name: string) =>
+  project(sam, scenarios[name].changes, { yearlyTfsaRoom: HANDOFF_TFSA_ROOM, ...scenarios[name].assumptions });
 const cents = (value: number) => Math.round(value * 100) / 100;
 
 describe('worked examples, HANDOFF.md section 6', () => {
@@ -56,7 +60,7 @@ describe('worked examples, HANDOFF.md section 6', () => {
 
 describe('edge cases', () => {
   const projectSam = (changes: Partial<Snapshot>, list: Change[] = [], months = 1) =>
-    project({ ...sam, ...changes }, list, { months });
+    project({ ...sam, ...changes }, list, { months, yearlyTfsaRoom: HANDOFF_TFSA_ROOM });
 
   it('keeps contributions in cash when there is no room', () => {
     const result = projectSam({ rooms: { TFSA: 0, RRSP: 0 } });
@@ -106,6 +110,14 @@ describe('edge cases', () => {
       expect(Math.min(rooms.TFSA, rooms.RRSP)).toBeGreaterThanOrEqual(0);
     }
     expect(sam).toEqual(before);
+  });
+
+  it('uses the official TFSA limit as the default yearly room', () => {
+    expect(TFSA_LIMIT).toMatchObject({ year: 2027, amount: 7500, checked: '2026-12-22' });
+    expect(new URL(TFSA_LIMIT.source).hostname).toBe('www.canada.ca');
+    expect(DEFAULT_ASSUMPTIONS.yearlyTfsaRoom).toBe(TFSA_LIMIT.amount);
+    const { months } = project({ ...sam, asOf: '2026-12-01' }, [], { months: 1 });
+    expect(months[1].rooms.TFSA).toBe(22600 + 7500 - 900);
   });
 
   it.each([0, 1.5, 361])('rejects a horizon of %d months', (months) => {
