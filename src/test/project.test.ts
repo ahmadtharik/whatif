@@ -85,6 +85,15 @@ describe('changes to income, expenses and one-offs', () => {
     expect(months[2].cash).toBeCloseTo(12350, 9);
   });
 
+  it('starts an expenses change in its start month and keeps it after', () => {
+    const { months } = project(sam, [{ kind: 'expenses', amount: { by: 300 }, from: 2 }], { months: 3 });
+    // Month 1 unchanged: surplus 1,500, cash +150.
+    expect(months[1].cash).toBeCloseTo(12150, 9);
+    // Months 2 and 3: surplus 1,200, cash +120 each.
+    expect(months[2].cash).toBeCloseTo(12270, 9);
+    expect(months[3].cash).toBeCloseTo(12390, 9);
+  });
+
   it('applies changes to the same thing in the order listed', () => {
     // (6,500 + 500) * 1.1 = 7,700: surplus 2,700, cash +270.
     expect(month1([
