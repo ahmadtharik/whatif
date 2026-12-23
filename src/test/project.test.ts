@@ -7,7 +7,7 @@ import { sam } from '@/snapshot/sam';
 const scenarios: Record<string, { changes?: Change[]; assumptions?: Partial<Assumptions> }> = {
   'Current plan': {},
   'Return 4%': { assumptions: { annualReturn: 0.04 } },
-  'Extra $500 a month to TFSA': { changes: [{ kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500 }] },
+  'Extra $500 a month to TFSA': { changes: [{ kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500, from: 1 }] },
   'Income -20% from month 7': { changes: [{ kind: 'income', amount: { percent: -0.2 }, from: 7 }] },
   '$15,000 cost in month 12': { changes: [{ kind: 'oneOff', direction: 'cost', amount: 15000, month: 12 }] },
 };
@@ -130,6 +130,76 @@ describe('changes to income, expenses and one-offs', () => {
   });
 });
 
+describe('changes to the split and contributions', () => {
+  // Sam in month 1: surplus 1,500, room 22,600 TFSA and 18,300 RRSP, cash 12,000 before the month.
+  const runSam = (changes: Change[], months = 1) => project(sam, changes, { months, yearlyTfsaRoom: HANDOFF_TFSA_ROOM });
+
+  it('replaces the whole split from its start month', () => {
+    const { months } = runSam([{ kind: 'split', allocation: { TFSA: 0, RRSP: 1, CASH: 0 }, from: 2 }], 2);
+    // Month 1 keeps 60/30/10: 900, 450, cash +150.
+    expect(months[1].contributions).toEqual({ TFSA: 900, RRSP: 450 });
+    expect(months[1].cash).toBeCloseTo(12150, 9);
+    // Month 2: all 1,500 to RRSP, cash unchanged.
+    expect(months[2].contributions).toEqual({ TFSA: 0, RRSP: 1500 });
+    expect(months[2].cash).toBeCloseTo(12150, 9);
+  });
+
+  it('keeps the CASH share of a split in cash', () => {
+    const { months } = runSam([{ kind: 'split', allocation: { TFSA: 0.5, RRSP: 0, CASH: 0.5 }, from: 1 }]);
+    expect(months[1].contributions).toEqual({ TFSA: 750, RRSP: 0 });
+    expect(months[1].cash).toBeCloseTo(12750, 9);
+  });
+
+  it('uses the latest split listed once it has started', () => {
+    const allTfsa: Change = { kind: 'split', allocation: { TFSA: 1, RRSP: 0, CASH: 0 }, from: 1 };
+    const allCash: Change = { kind: 'split', allocation: { TFSA: 0, RRSP: 0, CASH: 1 }, from: 2 };
+    // All cash is listed last: TFSA gets 1,500 in month 1, nothing in month 2.
+    const later = runSam([allTfsa, allCash], 2).months;
+    expect(later[1].contributions).toEqual({ TFSA: 1500, RRSP: 0 });
+    expect(later[2].contributions).toEqual({ TFSA: 0, RRSP: 0 });
+    expect(later[2].cash).toBeCloseTo(13500, 9);
+    // All TFSA is listed last: it wins in month 2 as well.
+    const earlier = runSam([allCash, allTfsa], 2).months;
+    expect(earlier[2].contributions).toEqual({ TFSA: 1500, RRSP: 0 });
+    expect(earlier[2].cash).toBeCloseTo(12000, 9);
+  });
+
+  it('pays a one-time contribution from cash in its month only', () => {
+    const { months } = runSam([{ kind: 'oneTimeContribution', account: 'RRSP', amount: 5000, month: 1 }], 2);
+    // 450 + 5,000 to RRSP. Cash 12,000 + 1,500 - 900 - 5,450 = 7,150.
+    expect(months[1].contributions).toEqual({ TFSA: 900, RRSP: 5450 });
+    expect(months[1].rooms.RRSP).toBeCloseTo(18300 - 5450, 9);
+    expect(months[1].cash).toBeCloseTo(7150, 9);
+    expect(months[2].contributions).toEqual({ TFSA: 900, RRSP: 450 });
+    expect(months[2].cash).toBeCloseTo(7300, 9);
+  });
+
+  it('caps a one-time contribution at the room left and counts it as capped', () => {
+    const result = runSam([{ kind: 'oneTimeContribution', account: 'RRSP', amount: 20000, month: 1 }]);
+    // 20,450 wanted, 18,300 of room. Cash 12,000 + 1,500 - 900 - 18,300 = -5,700.
+    expect(result.months[1].contributions.RRSP).toBe(18300);
+    expect(result.months[1].rooms.RRSP).toBe(0);
+    expect(result.months[1].cash).toBeCloseTo(-5700, 9);
+    expect(result.firstCappedMonth).toEqual({ TFSA: null, RRSP: 1 });
+    expect(result.firstMonthCashBelowZero).toBe(1);
+  });
+
+  it('caps all contributions to one account in a month together', () => {
+    const { months } = runSam([
+      { kind: 'extraContribution', account: 'TFSA', monthlyAmount: 12000, from: 1 },
+      { kind: 'oneTimeContribution', account: 'TFSA', amount: 12000, month: 1 },
+    ]);
+    // 900 + 12,000 + 12,000 = 24,900 wanted, 22,600 of room. Cash 12,000 + 1,500 - 22,600 - 450 = -9,550.
+    expect(months[1].contributions).toEqual({ TFSA: 22600, RRSP: 450 });
+    expect(months[1].cash).toBeCloseTo(-9550, 9);
+  });
+
+  it('starts an extra contribution in its start month', () => {
+    const { months } = runSam([{ kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500, from: 3 }], 4);
+    expect(months.slice(1).map((m) => m.contributions.TFSA)).toEqual([900, 900, 1400, 1400]);
+  });
+});
+
 describe('edge cases', () => {
   const projectSam = (changes: Partial<Snapshot>, list: Change[] = [], months = 1) =>
     project({ ...sam, ...changes }, list, { months, yearlyTfsaRoom: HANDOFF_TFSA_ROOM });
@@ -155,7 +225,7 @@ describe('edge cases', () => {
   });
 
   it('still pays an extra contribution from cash when the surplus is negative', () => {
-    const extra: Change = { kind: 'extraContribution', account: 'RRSP', monthlyAmount: 200 };
+    const extra: Change = { kind: 'extraContribution', account: 'RRSP', monthlyAmount: 200, from: 1 };
     const result = projectSam({ monthlyExpenses: 7000 }, [extra]).months[1];
     expect(result.contributions).toEqual({ TFSA: 0, RRSP: 200 });
     expect(result.cash).toBe(11300);

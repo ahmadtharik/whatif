@@ -49,12 +49,19 @@ export function project(
 
     let income = snapshot.monthlyIncome;
     let expenses = snapshot.monthlyExpenses;
+    let allocation = snapshot.accountAllocation;
     let oneOffs = 0;
     const extra = { TFSA: 0, RRSP: 0 };
     for (const change of changes) {
       switch (change.kind) {
         case 'extraContribution':
-          extra[change.account] += change.monthlyAmount;
+          if (month >= change.from) extra[change.account] += change.monthlyAmount;
+          break;
+        case 'oneTimeContribution':
+          if (month === change.month) extra[change.account] += change.amount;
+          break;
+        case 'split':
+          if (month >= change.from) allocation = change.allocation;
           break;
         case 'income':
           if (month >= change.from) income = applyAmount(income, change.amount);
@@ -71,7 +78,7 @@ export function project(
     const surplus = income - expenses;
     const contributions = { TFSA: 0, RRSP: 0 };
     for (const account of ['TFSA', 'RRSP'] as const) {
-      const wanted = Math.max(surplus, 0) * snapshot.accountAllocation[account] + extra[account];
+      const wanted = Math.max(surplus, 0) * allocation[account] + extra[account];
       if (wanted > rooms[account] + TOLERANCE) firstCappedMonth[account] ??= month;
       contributions[account] = Math.min(wanted, rooms[account]);
       balances[account] += contributions[account];
