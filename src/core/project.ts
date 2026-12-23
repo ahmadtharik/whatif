@@ -1,11 +1,17 @@
 import { TFSA_LIMIT } from './tfsa-limit.ts';
-import type { Assumptions, Change, MonthResult, ProjectionResult, Snapshot } from './types.ts';
+import type { Amount, Assumptions, Change, MonthResult, ProjectionResult, Snapshot } from './types.ts';
 
 export const DEFAULT_ASSUMPTIONS: Assumptions = { annualReturn: 0.06, yearlyTfsaRoom: TFSA_LIMIT.amount, months: 60 };
 export const MAX_MONTHS = 360;
 
 /** Half a cent. Keeps floating-point noise from counting as a real difference. */
 const TOLERANCE = 0.005;
+
+function applyAmount(current: number, amount: Amount): number {
+  if ('to' in amount) return amount.to;
+  if ('by' in amount) return current + amount.by;
+  return current * (1 + amount.percent);
+}
 
 /** Runs the monthly steps in HANDOFF.md section 5, in that order. Nothing is rounded. */
 export function project(
@@ -42,23 +48,27 @@ export function project(
     balances.RRSP *= 1 + annualReturn / 12;
 
     let income = snapshot.monthlyIncome;
-    let oneOffCosts = 0;
+    let expenses = snapshot.monthlyExpenses;
+    let oneOffs = 0;
     const extra = { TFSA: 0, RRSP: 0 };
     for (const change of changes) {
       switch (change.kind) {
         case 'extraContribution':
           extra[change.account] += change.monthlyAmount;
           break;
-        case 'incomePercent':
-          if (month >= change.fromMonth) income += snapshot.monthlyIncome * change.percent;
+        case 'income':
+          if (month >= change.from) income = applyAmount(income, change.amount);
           break;
-        case 'oneOffCost':
-          if (month === change.month) oneOffCosts += change.amount;
+        case 'expenses':
+          if (month >= change.from) expenses = applyAmount(expenses, change.amount);
+          break;
+        case 'oneOff':
+          if (month === change.month) oneOffs += change.direction === 'income' ? change.amount : -change.amount;
           break;
       }
     }
 
-    const surplus = income - snapshot.monthlyExpenses;
+    const surplus = income - expenses;
     const contributions = { TFSA: 0, RRSP: 0 };
     for (const account of ['TFSA', 'RRSP'] as const) {
       const wanted = Math.max(surplus, 0) * snapshot.accountAllocation[account] + extra[account];
@@ -67,7 +77,7 @@ export function project(
       balances[account] += contributions[account];
       rooms[account] -= contributions[account];
     }
-    cash += surplus - contributions.TFSA - contributions.RRSP - oneOffCosts;
+    cash += surplus - contributions.TFSA - contributions.RRSP + oneOffs;
 
     months.push(record(month, contributions));
   }
