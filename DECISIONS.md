@@ -53,3 +53,7 @@ That is the CRA's figure for 2027. The worked examples were made with $7,000, so
 ## Core files import each other with .ts endings (Dec 22, 2026)
 
 Node can then run the calculator directly, with no build. Foreman's reviewer uses this to check results without relying on the builder's tests.
+
+## The repo is public and main is protected (Dec 23, 2026)
+
+Foreman has to read check results, and its tokens can only do that on a public repo. The other options were a token that reaches every repo, or changing Foreman. Being public also allows protection: nothing reaches `main` without a pull request and a passing `check`, and nobody can bypass that. The figures here are made up.
