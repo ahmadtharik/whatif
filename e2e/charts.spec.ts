@@ -100,6 +100,7 @@ test('bars: the bonus question labels each bar with its plan, and the RRSP bars 
   await expect(legend(figure)).toHaveText(['Current plan', 'Changed plan']);
   await expect(figure.locator('.recharts-label-list').getByText('Current')).toHaveCount(4);
   await expect(figure.locator('.recharts-label-list').getByText('Changed')).toHaveCount(4);
+  await expect(figure.locator('.recharts-reference-line')).toHaveCount(0);
   const tooltip = await hoverUntil(page, figure, 'RRSP', 'y');
   await expect(tooltip).toContainText('Balance in January 2032');
   await expect(tooltip).toContainText('Current plan: $37,015.18');
@@ -110,6 +111,8 @@ test('room: the all-in-TFSA question shows the room left in October 2028', async
   const figure = await chartFor(page, allTfsa, 'TFSA room left, current plan and changed plan');
   await expect(legend(figure)).toHaveText(['Current plan', 'Changed plan']);
   await expect(figure.locator('.recharts-line-curve').first()).toHaveAttribute('stroke-dasharray', '6 4');
+  // The changed plan sits at exactly $0.00 from October 2028: zero is not below zero, so no zero line.
+  await expect(figure.locator('.recharts-reference-line')).toHaveCount(0);
   const tooltip = await hoverUntil(page, figure, 'October 2028');
   await expect(tooltip).toContainText('TFSA room left');
   await expect(tooltip).toContainText('Current plan: $11,200.00');

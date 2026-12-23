@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { buildChart } from '@/core/chart';
 import { compare } from '@/core/compare';
 import { parseQuery } from '@/core/query';
-import type { Query } from '@/core/types';
+import type { BarSeries, LineSeries, Query } from '@/core/types';
 import { answerQuestion, chartTable, FAILED_SENTENCE, INVALID_SENTENCE, type Ask, type Outcome } from '@/panel/answer';
+import { barsGoBelowZero, goesBelowZero } from '@/panel/chartParts';
 import { formatCents, formatShortDollars } from '@/panel/format';
 import { questions } from '@/panel/questions';
 import type { Question } from '@/panel/types';
@@ -110,6 +111,32 @@ describe('the chart of an answer', () => {
       '$0',
     ]);
     expect([154_998.97, -1_200, 0].map(formatCents)).toEqual(['$154,998.97', '-$1,200.00', '$0.00']);
+  });
+});
+
+describe('the zero line', () => {
+  const line = (key: LineSeries['key'], ...values: number[]): LineSeries => ({
+    key,
+    label: key,
+    points: values.map((value, month) => ({ month, date: `2027-0${month + 1}`, value })),
+  });
+  const bar = (key: BarSeries['key'], values: Partial<BarSeries['values']>): BarSeries => ({
+    key,
+    label: key,
+    values: { TFSA: 100, RRSP: 100, cash: 100, total: 300, ...values },
+  });
+
+  it('is drawn on a line chart only when a value goes below zero, not when it reaches zero', () => {
+    expect(goesBelowZero([line('current', 5, 3), line('changed', 5, -0.01)])).toBe(true);
+    expect(goesBelowZero([line('current', 5, 3), line('changed', 5, 0)])).toBe(false);
+    expect(goesBelowZero([line('current', 5, 3), line('changed', 5, 1)])).toBe(false);
+  });
+
+  it('is drawn on a bar chart only when a bar goes below zero, not when it reaches zero', () => {
+    expect(barsGoBelowZero([bar('current', {}), bar('changed', { cash: -0.01 })])).toBe(true);
+    expect(barsGoBelowZero([bar('current', { total: -5 }), bar('changed', {})])).toBe(true);
+    expect(barsGoBelowZero([bar('current', {}), bar('changed', { cash: 0 })])).toBe(false);
+    expect(barsGoBelowZero([bar('current', {}), bar('changed', {})])).toBe(false);
   });
 });
 

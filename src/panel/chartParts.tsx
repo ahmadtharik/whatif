@@ -1,6 +1,6 @@
 import type { TooltipContentProps } from 'recharts';
 import { formatMonth } from '../core/format.ts';
-import type { LineSeries, Snapshot } from '../core/types.ts';
+import type { BarSeries, LineSeries, Snapshot } from '../core/types.ts';
 import { formatCents } from './format.ts';
 
 /**
@@ -44,8 +44,14 @@ export function januaryTicks(rows: MonthRow[]): string[] {
 
 export const yearOf = (date: string) => date.slice(0, 4);
 
+/** True when any value is below zero. Exactly zero does not count, so no zero line is drawn for it. */
 export function goesBelowZero(series: LineSeries[]): boolean {
   return series.some((s) => s.points.some((point) => point.value < 0));
+}
+
+/** The same rule for bar charts. */
+export function barsGoBelowZero(series: BarSeries[]): boolean {
+  return series.some((s) => Object.values(s.values).some((value) => value < 0));
 }
 
 /** The month (or account) and every series value to the cent, as in the table. */

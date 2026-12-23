@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { BarSeries } from '../core/types.ts';
-import { ChartLegend, ChartTooltip, GRID, PLAN_STYLE, TICK, ZERO_LINE } from './chartParts.tsx';
+import { barsGoBelowZero, ChartLegend, ChartTooltip, GRID, PLAN_STYLE, TICK, ZERO_LINE } from './chartParts.tsx';
 import { formatShortDollars } from './format.ts';
 
 const ACCOUNTS = [
@@ -32,7 +32,7 @@ export function BarsChart({ series, measure }: { series: BarSeries[]; measure: s
     for (const s of series) row[s.key] = s.values[key];
     return row;
   });
-  const below = series.some((s) => Object.values(s.values).some((value) => value < 0));
+  const below = barsGoBelowZero(series);
   return (
     <>
       <ResponsiveContainer width="100%" height={340}>
