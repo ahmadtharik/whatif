@@ -9,3 +9,7 @@ Foreman builds each ticket in a folder inside its own project. In a test copy la
 ## The planned TFSA limit was out of date (Dec 22, 2026)
 
 The plan assumed $7,000 a year. The CRA's figure for 2027 is $7,500. Found by checking the source while writing the M1 spec. M1 changes the default.
+
+## Foreman cannot read test results on a private repo (Dec 23, 2026)
+
+Foreman merges only after it sees the checks pass on GitHub. Its tokens can reach this repo, but GitHub refuses to show them check results while the repo is private, and this kind of token has no permission that allows it. Foreman's own repo is public, so this never came up there. Found by testing the tokens before the first run. Not fixed yet.
