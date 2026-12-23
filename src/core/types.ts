@@ -40,6 +40,19 @@ export type Change =
   /** Paid from cash, and capped together with the other contributions to that account in its month. */
   | { kind: 'oneTimeContribution'; account: InvestableAccount; amount: number; month: number };
 
+export type ChartRequest =
+  | { type: 'lines'; metric: 'total' | 'TFSA' | 'RRSP' | 'cash' }
+  | { type: 'stacked'; plan: 'current' | 'changed' }
+  | { type: 'bars' }
+  | { type: 'room'; account: InvestableAccount };
+
+/** A checked query: every month is a number and every default is filled in. */
+export interface Query {
+  changes: Change[];
+  assumptions: Assumptions;
+  chart: ChartRequest;
+}
+
 export interface MonthResult {
   /** 0 is the starting position. */
   month: number;
