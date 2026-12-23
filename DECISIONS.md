@@ -60,7 +60,7 @@ Foreman has to read check results, and its tokens can only do that on a public r
 
 ## Key facts in M2 are written by code (Dec 23, 2026)
 
-A chart alone does not say why the lines bend, for example that the TFSA is full. The other option was to wait for the model's explanation in M4. Short sentences filled in by code need no model, cannot state a wrong number, and stay useful as the fallback when a model's text is rejected.
+A chart alone does not say why the lines bend, for example that the TFSA is full. The other option was to wait for the model's explanation in M4. Short sentences filled in by code need no model, cannot invent a number, and stay useful as the fallback when a model's text is rejected.
 
 ## Browser tests use the Chrome already installed (Dec 23, 2026)
 
