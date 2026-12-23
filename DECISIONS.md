@@ -57,3 +57,11 @@ Node can then run the calculator directly, with no build. Foreman's reviewer use
 ## The repo is public and main is protected (Dec 23, 2026)
 
 Foreman has to read check results, and its tokens can only do that on a public repo. The other options were a token that reaches every repo, or changing Foreman. Being public also allows protection: nothing reaches `main` without a pull request and a passing `check`, and nobody can bypass that. The figures here are made up.
+
+## Key facts in M2 are written by code (Dec 23, 2026)
+
+A chart alone does not say why the lines bend, for example that the TFSA is full. The other option was to wait for the model's explanation in M4. Short sentences filled in by code need no model, cannot invent a number, and stay useful as the fallback when a model's text is rejected.
+
+## Browser tests use the Chrome already installed (Dec 23, 2026)
+
+In M1 the reviewer had no browser and read the page's HTML. That is not enough for charts and a slider. Playwright can use the Chrome on this computer and on GitHub's machines, so there is no browser to download.
