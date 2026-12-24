@@ -1,10 +1,10 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
-import { formatDollars, formatPercent } from '../core/format.ts';
+import { useId, useMemo, useRef, useState } from 'react';
+import { formatDollars, formatPercent, formatPeriod } from '../core/format.ts';
 import { DEFAULT_ASSUMPTIONS } from '../core/project.ts';
 import type { Snapshot } from '../core/types.ts';
-import { answerQuestion, chartTable, type Ask, type Outcome } from './answer.ts';
+import { answerQuestion, chartTable, rerun, type Ask, type Outcome, type Settings } from './answer.ts';
 import { Chart } from './Chart.tsx';
 import { formatCents } from './format.ts';
 import type { Question } from './types.ts';
@@ -77,12 +77,21 @@ export function WhatIfPanel({ snapshot, questions, ask }: Props) {
 export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapshot }) {
   const headingId = useId();
   const [showTable, setShowTable] = useState(false);
-  const { outcome } = entry;
+  // Null until a control changes. Each card keeps its own.
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const { question } = entry;
+  const first = entry.outcome;
+  const outcome = useMemo(
+    () => (settings === null ? first : rerun(question, settings, snapshot)),
+    [settings, first, question, snapshot],
+  );
+  const current: Settings | null =
+    settings ?? (first?.kind === 'result' ? { value: question.slider.value, months: first.months } : null);
 
   return (
     <article aria-labelledby={headingId} className="min-w-0 rounded border border-slate-300 p-4">
       <h3 id={headingId} className="font-semibold">
-        {entry.question.text}
+        {question.text}
       </h3>
       {outcome === null && <p className="mt-2">Working it out...</p>}
       {outcome?.kind === 'sentence' && <p className="mt-2">{outcome.text}</p>}
@@ -98,6 +107,12 @@ export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapsh
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {/* Still shown if a change gives no answer, so it can be changed back. */}
+      {current !== null && <Controls question={question} settings={current} onChange={setSettings} />}
+      {outcome?.kind === 'result' && (
+        <>
           <button
             type="button"
             aria-expanded={showTable}
@@ -110,6 +125,67 @@ export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapsh
         </>
       )}
     </article>
+  );
+}
+
+const TIME_SPANS = [12, 60, 120, 240, 360];
+
+/** The written value of a slider, such as `$500` or `20%`. */
+export function sliderText(slider: Question['slider'], value: number): string {
+  return slider.unit === 'dollars' ? formatDollars(value) : formatPercent(value / 100);
+}
+
+function Controls({
+  question,
+  settings,
+  onChange,
+}: {
+  question: Question;
+  settings: Settings;
+  onChange: (settings: Settings) => void;
+}) {
+  const spanId = useId();
+  const sliderId = useId();
+  const { slider } = question;
+  const text = sliderText(slider, settings.value);
+  // A query may have a period that is not in the list.
+  const spans = TIME_SPANS.includes(settings.months) ? TIME_SPANS : [...TIME_SPANS, settings.months].sort((a, b) => a - b);
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex items-center gap-2">
+        <label htmlFor={spanId}>Time span</label>
+        <select
+          id={spanId}
+          value={settings.months}
+          onChange={(event) => onChange({ ...settings, months: Number(event.target.value) })}
+          className="rounded border border-slate-500 bg-white px-2 py-1"
+        >
+          {spans.map((months) => (
+            <option key={months} value={months}>
+              {formatPeriod(months)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex min-w-0 items-center gap-2">
+        <label htmlFor={sliderId}>{slider.label}</label>
+        <input
+          id={sliderId}
+          type="range"
+          min={slider.min}
+          max={slider.max}
+          step={slider.step}
+          value={settings.value}
+          aria-valuetext={text}
+          onChange={(event) => onChange({ ...settings, value: Number(event.target.value) })}
+          className="w-40 min-w-0 accent-blue-700"
+        />
+        <output htmlFor={sliderId} className="tabular-nums">
+          {text}
+        </output>
+      </div>
+    </div>
   );
 }
 

@@ -14,7 +14,7 @@ export type Ask = (question: Question) => Promise<Answer>;
 
 /** A worked-out answer, or a plain sentence when there is none. */
 export type Outcome =
-  | { kind: 'result'; reading: string; facts: KeyFact[]; chart: ChartData; figure: Figure }
+  | { kind: 'result'; reading: string; facts: KeyFact[]; chart: ChartData; figure: Figure; months: number }
   | { kind: 'sentence'; text: string };
 
 export const INVALID_SENTENCE = 'Sorry, that question could not be read, so there is no answer. Try another question.';
@@ -33,6 +33,7 @@ export function readAnswer(answer: Answer, snapshot: Snapshot): Outcome {
     facts: keyFacts(snapshot, comparison),
     chart,
     figure: describeChart(parsed.query.chart, chart, snapshot),
+    months: parsed.query.assumptions.months,
   };
 }
 
@@ -73,6 +74,25 @@ export async function answerQuestion(ask: Ask, question: Question, snapshot: Sna
   }
   try {
     return readAnswer(answer, snapshot);
+  } catch {
+    return { kind: 'sentence', text: FAILED_SENTENCE };
+  }
+}
+
+/** What the visitor set on an answer's controls. */
+export interface Settings {
+  /** The slider's value. */
+  value: number;
+  /** The time span, in months. */
+  months: number;
+}
+
+/** The question's query at these settings, read the same way as an answer. Never throws. */
+export function rerun(question: Question, settings: Settings, snapshot: Snapshot): Outcome {
+  try {
+    const input = question.toQuery(settings.value) as { assumptions?: object };
+    const assumptions = { ...input.assumptions, months: settings.months };
+    return readAnswer({ kind: 'query', input: { ...input, assumptions } }, snapshot);
   } catch {
     return { kind: 'sentence', text: FAILED_SENTENCE };
   }
