@@ -5,6 +5,8 @@ import { formatDollars, formatPercent } from '../core/format.ts';
 import { DEFAULT_ASSUMPTIONS } from '../core/project.ts';
 import type { Snapshot } from '../core/types.ts';
 import { answerQuestion, chartTable, type Ask, type Outcome } from './answer.ts';
+import { Chart } from './Chart.tsx';
+import { formatCents } from './format.ts';
 import type { Question } from './types.ts';
 
 export type { Answer, Ask } from './answer.ts';
@@ -21,14 +23,6 @@ interface Entry {
   /** Null while the answer is being worked out. */
   outcome: Outcome | null;
 }
-
-/** The table shows every amount to the cent, as in the chart data. */
-const cents = new Intl.NumberFormat('en-CA', {
-  style: 'currency',
-  currency: 'CAD',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
 
 export function WhatIfPanel({ snapshot, questions, ask }: Props) {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -95,6 +89,7 @@ export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapsh
       {outcome?.kind === 'result' && (
         <>
           <p className="mt-2">{outcome.reading}</p>
+          <Chart chart={outcome.chart} figure={outcome.figure} snapshot={snapshot} />
           <ul aria-label="Key facts" className="mt-2 list-disc pl-5">
             {outcome.facts.map((fact) => (
               <li key={fact.text}>
@@ -143,7 +138,7 @@ function ChartTable({ outcome, snapshot }: { outcome: Extract<Outcome, { kind: '
               </th>
               {row.values.map((value, index) => (
                 <td key={table.columns[index + 1]} className="p-2 whitespace-nowrap">
-                  {cents.format(value)}
+                  {formatCents(value)}
                 </td>
               ))}
             </tr>

@@ -96,7 +96,9 @@ test('every question can be clicked in turn, and earlier answers still work', as
 
   for (const question of QUESTIONS) {
     const answer = await ask(page, question);
-    await expect(answer.getByRole('listitem').first()).toHaveText(/^Total after \d+ years?: \$[\d,]+/);
+    const facts = answer.getByRole('list', { name: 'Key facts' });
+    await expect(facts.getByRole('listitem').first()).toHaveText(/^Total after \d+ years?: \$[\d,]+/);
+    await expect(answer.getByRole('figure').locator('.recharts-surface')).toBeVisible();
     await expect(answer.getByRole('button', { name: 'Show table' })).toBeVisible();
   }
 
