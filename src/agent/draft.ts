@@ -1,4 +1,6 @@
+import { DEFAULT_ASSUMPTIONS } from '../core/project.ts';
 import type { QueryError } from '../core/query.ts';
+import type { Amount, Change, Query, Snapshot } from '../core/types.ts';
 
 /**
  * Turns the model's draft, with numbers as the visitor typed them, into the raw query `parseQuery` reads.
@@ -197,4 +199,57 @@ export function draftToQuery(draft: unknown): DraftResult {
   } catch {
     return { ok: false, errors: [...errors, { path: '', message: `Could not read the draft. Must be ${QUERY_ALLOWED}.` }] };
   }
+}
+
+/** A fraction as a percent, without floating-point noise: 0.35 is 35, not 35.00000000000001. */
+const toPercent = (fraction: number) => Number((fraction * 100).toPrecision(14));
+
+/** The calendar month `month` months after the snapshot's `asOf`, such as "2027-07". */
+function toCalendar(snapshot: Snapshot, month: number): string {
+  const index = Number(snapshot.asOf.slice(0, 4)) * 12 + Number(snapshot.asOf.slice(5, 7)) - 1 + month;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
+
+function amountToDraft(amount: Amount): Record<string, number> {
+  if ('to' in amount) return { to: amount.to };
+  if ('by' in amount) return { by: amount.by };
+  return { percent: toPercent(amount.percent) };
+}
+
+function changeToDraft(change: Change, snapshot: Snapshot): Record<string, unknown> {
+  const from = (month: number) => (month === 1 ? {} : { from: toCalendar(snapshot, month) });
+  switch (change.kind) {
+    case 'income':
+    case 'expenses':
+      return { kind: change.kind, amount: amountToDraft(change.amount), ...from(change.from) };
+    case 'split': {
+      const { TFSA, RRSP, CASH } = change.allocation;
+      const percent = { TFSA: toPercent(TFSA), RRSP: toPercent(RRSP), CASH: toPercent(CASH) };
+      return { kind: change.kind, percent, ...from(change.from) };
+    }
+    case 'extraContribution':
+      return { kind: change.kind, account: change.account, monthlyAmount: change.monthlyAmount, ...from(change.from) };
+    case 'oneOff':
+      return { kind: change.kind, direction: change.direction, amount: change.amount, month: toCalendar(snapshot, change.month) };
+    case 'oneTimeContribution':
+      return { kind: change.kind, account: change.account, amount: change.amount, month: toCalendar(snapshot, change.month) };
+  }
+}
+
+/**
+ * Writes a checked query as a draft, so an earlier answer can be sent along with a follow-up.
+ * Percents are multiplied by 100, months become calendar months, and defaults are left out.
+ * `draftToQuery` turns the result back into the same query. Never changes its arguments.
+ */
+export function queryToDraft(query: Query, snapshot: Snapshot): Record<string, unknown> {
+  const { annualReturn, yearlyTfsaRoom, months } = query.assumptions;
+  const draft: Record<string, unknown> = { changes: query.changes.map((change) => changeToDraft(change, snapshot)) };
+  if (annualReturn !== DEFAULT_ASSUMPTIONS.annualReturn) draft.returnPercent = toPercent(annualReturn);
+  if (yearlyTfsaRoom !== DEFAULT_ASSUMPTIONS.yearlyTfsaRoom) draft.yearlyTfsaRoom = yearlyTfsaRoom;
+  if (months !== DEFAULT_ASSUMPTIONS.months) {
+    if (months % 12 === 0) draft.years = months / 12;
+    else draft.months = months;
+  }
+  draft.chart = { ...query.chart };
+  return draft;
 }

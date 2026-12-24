@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { draftToQuery } from '@/agent/draft';
+import { draftToQuery, queryToDraft } from '@/agent/draft';
 import { parseQuery } from '@/core/query';
+import type { Query } from '@/core/types';
+import { questions } from '@/panel/questions';
 import { sam } from '@/snapshot/sam';
 
 const chart = { type: 'bars' };
@@ -203,5 +205,161 @@ describe('draftToQuery: errors', () => {
     expect(() => draftToQuery(hostile)).not.toThrow();
     expect(draftToQuery(hostile).ok).toBe(false);
     expect(draftToQuery(getter).ok).toBe(false);
+  });
+});
+
+/** The checked query for this raw input. Fails the test if it does not parse. */
+function check(input: unknown): Query {
+  const result = parseQuery(input, sam);
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return result.query;
+}
+/** A checked query turned into a draft and back into a checked query. */
+function roundTrip(query: Query): Query {
+  const result = draftToQuery(queryToDraft(query, sam));
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return check(result.input);
+}
+/** Equal, with numbers within 0.000000001 and keys in the same order. */
+function near(a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-9;
+  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
+    const keys = Object.keys(a);
+    const record = (value: object) => value as Record<string, unknown>;
+    return keys.join() === Object.keys(b).join() && keys.every((key) => near(record(a)[key], record(b)[key]));
+  }
+  return a === b;
+}
+const draftOf = (input: unknown) => queryToDraft(check(input), sam);
+
+describe('queryToDraft', () => {
+  it('writes income and expenses with every amount, and a start month as a calendar month', () => {
+    expect(
+      draftOf({
+        changes: [
+          { kind: 'income', amount: { percent: -0.2 }, from: '2027-07' },
+          { kind: 'income', amount: { to: 7500 }, from: 13 },
+          { kind: 'expenses', amount: { by: -300 } },
+        ],
+        chart,
+      }).changes,
+    ).toEqual([
+      { kind: 'income', amount: { percent: -20 }, from: '2027-07' },
+      { kind: 'income', amount: { to: 7500 }, from: '2028-02' },
+      { kind: 'expenses', amount: { by: -300 } },
+    ]);
+  });
+
+  it('writes a split as clean percents', () => {
+    expect(draftOf({ changes: [{ kind: 'split', allocation: { TFSA: 0.55, RRSP: 0.35, CASH: 0.1 }, from: 2 }], chart }).changes).toEqual([
+      { kind: 'split', percent: { TFSA: 55, RRSP: 35, CASH: 10 }, from: '2027-03' },
+    ]);
+  });
+
+  it('writes contributions and one-off events, always with their month', () => {
+    expect(
+      draftOf({
+        changes: [
+          { kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500 },
+          { kind: 'extraContribution', account: 'RRSP', monthlyAmount: 250, from: 11 },
+          { kind: 'oneOff', direction: 'cost', amount: 15000, month: 12 },
+          { kind: 'oneOff', direction: 'income', amount: 2000, month: 1 },
+          { kind: 'oneTimeContribution', account: 'RRSP', amount: 5000, month: 1 },
+        ],
+        chart,
+      }).changes,
+    ).toEqual([
+      { kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500 },
+      { kind: 'extraContribution', account: 'RRSP', monthlyAmount: 250, from: '2027-12' },
+      { kind: 'oneOff', direction: 'cost', amount: 15000, month: '2028-01' },
+      { kind: 'oneOff', direction: 'income', amount: 2000, month: '2027-02' },
+      { kind: 'oneTimeContribution', account: 'RRSP', amount: 5000, month: '2027-02' },
+    ]);
+  });
+
+  it('leaves out default assumptions, and uses years for whole years', () => {
+    expect(draftOf({ changes: [], chart })).toEqual({ changes: [], chart });
+    expect(draftOf({ changes: [], assumptions: { annualReturn: 0.07, yearlyTfsaRoom: 7000, months: 240 }, chart })).toEqual({
+      changes: [],
+      returnPercent: 7,
+      yearlyTfsaRoom: 7000,
+      years: 20,
+      chart,
+    });
+    expect(draftOf({ changes: [], assumptions: { months: 18 }, chart })).toEqual({ changes: [], months: 18, chart });
+    expect(draftOf({ changes: [], assumptions: { months: 12, annualReturn: -0.035 }, chart })).toEqual({
+      changes: [],
+      returnPercent: -3.5,
+      years: 1,
+      chart,
+    });
+  });
+
+  it('keeps fields in the draft order', () => {
+    const draft = draftOf({
+      changes: [{ kind: 'oneOff', month: 3, amount: 100, direction: 'cost' }],
+      assumptions: { months: 18, yearlyTfsaRoom: 1, annualReturn: 0.05 },
+      chart: { account: 'TFSA', type: 'room' },
+    });
+    expect(JSON.stringify(draft)).toBe(
+      '{"changes":[{"kind":"oneOff","direction":"cost","amount":100,"month":"2027-04"}],"returnPercent":5,"yearlyTfsaRoom":1,"months":18,"chart":{"type":"room","account":"TFSA"}}',
+    );
+  });
+
+  it('turns every chart type into a draft that comes back the same', () => {
+    for (const shape of [
+      { type: 'lines', metric: 'total' },
+      { type: 'lines', metric: 'cash' },
+      { type: 'stacked', plan: 'changed' },
+      { type: 'bars' },
+      { type: 'room', account: 'RRSP' },
+    ]) {
+      const query = check({ changes: [], chart: shape });
+      expect(queryToDraft(query, sam).chart).toEqual(shape);
+      expect(roundTrip(query)).toEqual(query);
+    }
+  });
+
+  it('round-trips every change kind', () => {
+    const query = check({
+      changes: [
+        { kind: 'income', amount: { percent: 0.123456789 }, from: 4 },
+        { kind: 'expenses', amount: { to: 3100.5 } },
+        { kind: 'split', allocation: { TFSA: 0.7, RRSP: 0.2, CASH: 0.1 }, from: 60 },
+        { kind: 'extraContribution', account: 'TFSA', monthlyAmount: 333.33, from: 7 },
+        { kind: 'oneOff', direction: 'income', amount: 1234, month: 59 },
+        { kind: 'oneTimeContribution', account: 'TFSA', amount: 5000, month: 1 },
+      ],
+      assumptions: { annualReturn: 0.0725, months: 60 },
+      chart: { type: 'lines', metric: 'RRSP' },
+    });
+    expect(near(roundTrip(query), query)).toBe(true);
+  });
+
+  it('round-trips the eight prepared questions at every slider value and several horizons', () => {
+    let count = 0;
+    for (const question of questions) {
+      const { min, max, step } = question.slider;
+      for (let value = min; value <= max; value += step) {
+        for (const months of [12, 18, 60, 240, 360]) {
+          const input = question.toQuery(value) as Record<string, unknown>;
+          const query = check({ ...input, assumptions: { ...(input.assumptions as object), months } });
+          expect(near(roundTrip(query), query), `${question.id} ${value} ${months}`).toBe(true);
+          count++;
+        }
+      }
+    }
+    expect(count).toBe(915);
+  });
+
+  it('does not change its arguments or share objects with them', () => {
+    const query = check({
+      changes: [{ kind: 'split', allocation: { TFSA: 0.5, RRSP: 0.5, CASH: 0 } }],
+      chart: { type: 'room', account: 'RRSP' },
+    });
+    const before = structuredClone([query, sam]);
+    const draft = queryToDraft(query, sam);
+    expect([query, sam]).toEqual(before);
+    expect(draft.chart).not.toBe(query.chart);
   });
 });
