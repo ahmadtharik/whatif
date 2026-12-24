@@ -69,3 +69,11 @@ In M1 the reviewer had no browser and read the page's HTML. That is not enough f
 ## Chart axes use our own steps (Dec 24, 2026)
 
 Recharts chose steps such as $10.5K, which are hard to read. Its option for round steps left as much as 61% of a chart empty. A small function in `src/panel/chartParts.tsx` now picks round steps and stops at the last one the data needs. It only sets the scale. The amounts shown still come from the calculator.
+
+## The model copies numbers and code converts them (Dec 24, 2026)
+
+The calculator needs 4% as 0.04 and $6,000 a year as $500 a month. Asking the model for that would make it do arithmetic. In M3 it writes the numbers as the visitor typed them, and code converts them. A trial on Dec 24 with 14 made-up questions, run once each on Haiku and Sonnet, gave 28 replies in the right format. The readings looked right, with two differences: which month "rent goes up 300" starts when "next January" comes later in the sentence, and whether to decline or ask back when told to ignore the rules. It was too small to measure accuracy. That is M5.
+
+## The model never sees the plan's amounts (Dec 24, 2026)
+
+The model only has to read the question, so it gets the text, the start month and the earlier query. Balances, income and expenses stay out. This protects privacy when WhatIf moves to real data, and leaves the model nothing to calculate with. The cost is that "invest half of my savings" gets a question back.
