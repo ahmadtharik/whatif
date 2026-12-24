@@ -45,6 +45,7 @@ export function StackedChart({ series, snapshot, measure }: { series: LineSeries
               fill={color(s.key)}
               fillOpacity={0.35}
               strokeWidth={2}
+              isAnimationActive={false}
             />
           ))}
         </AreaChart>

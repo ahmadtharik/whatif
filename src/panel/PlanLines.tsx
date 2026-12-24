@@ -48,6 +48,7 @@ export function PlanLines({ series, snapshot, measure }: Props) {
               strokeDasharray={style(s.key).dash}
               strokeWidth={2.5}
               dot={false}
+              isAnimationActive={false}
             />
           ))}
         </LineChart>

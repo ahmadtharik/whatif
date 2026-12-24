@@ -124,6 +124,25 @@ test('room: the all-in-TFSA question shows the room left in October 2028', async
   await expect(tooltip).toContainText('Changed plan: $0.00');
 });
 
+for (const [question, shape] of [
+  [car, '.recharts-line-curve'],
+  [tenYears, '.recharts-area-curve'],
+  [bonus, '.recharts-bar-rectangle path'],
+] as const) {
+  test(`the chart shows the new amounts at once after a change: ${question}`, async ({ page }) => {
+    await page.getByRole('button', { name: question }).click();
+    const answer = page.getByRole('article', { name: question });
+    const shapes = () => answer.locator(shape).evaluateAll((paths) => paths.map((path) => path.getAttribute('d')));
+    await expect(answer.locator(shape).first()).toBeVisible();
+    const before = await shapes();
+    await answer.getByRole('slider').press('End');
+    const atOnce = await shapes();
+    await page.waitForTimeout(2000);
+    expect(atOnce).not.toEqual(before);
+    expect(await shapes()).toEqual(atOnce);
+  });
+}
+
 test('with reduced motion at 375 pixels, the chart is drawn at once and fits', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 812 });
