@@ -59,6 +59,9 @@ describe('handleAsk: checks', () => {
     ['an https origin', { origin: 'https://localhost:4173' }],
     ['an origin with another port', { origin: 'http://localhost:3000' }],
     ['a missing origin', { origin: '' }],
+    ['a host that only ends in localhost', { host: 'evil.localhost:4173', origin: 'http://evil.localhost:4173' }],
+    ['a port longer than 5 digits', { host: 'localhost:123456', origin: 'http://localhost:123456' }],
+    ['a host with other characters in place of the dots', { host: '127a0a0a1', origin: 'http://127a0a0a1' }],
   ])('answers 403 for %s, before the content type', async (_, headers) => {
     await expectError(await ask('{', { headers: { ...headers, 'content-type': 'text/plain' } }), 403, ASK_ERRORS.forbidden);
   });
@@ -67,6 +70,14 @@ describe('handleAsk: checks', () => {
     const response = await ask({ text: 'a' }, {
       headers: { host: '127.0.0.1', origin: 'http://127.0.0.1', 'content-type': 'application/json; charset=utf-8' },
     });
+    expect(response.status).toBe(200);
+  });
+
+  it.each([
+    ['in upper case', 'Application/JSON'],
+    ['with spaces around the type', ' application/json ; charset=utf-8'],
+  ])('accepts JSON %s', async (_, type) => {
+    const response = await ask({ text: 'a' }, { headers: { 'content-type': type } });
     expect(response.status).toBe(200);
   });
 
