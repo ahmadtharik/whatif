@@ -19,6 +19,7 @@ npm run dev
 | `npm run build` | Production build |
 | `npm run test:ui` | Browser tests, in the Chrome installed on your computer. Builds and serves the app on port 4174 |
 | `npm run start:test` | Builds and serves the app on `PORT` (default 4173) with sample data and a fake model. `GET /api/health` answers when it is up |
+| `npm run dev:claude` | Starts the site on `127.0.0.1` with typed questions read by Claude. It uses the Claude plan on this computer, through Claude Code, so install it and sign in first. Sonnet unless `WHATIF_CLAUDE_MODEL` says otherwise |
 
 ## Where things are
 
