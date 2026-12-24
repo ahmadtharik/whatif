@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatDollars, formatPercent, formatPeriod } from '../core/format.ts';
 import { DEFAULT_ASSUMPTIONS } from '../core/project.ts';
 import type { Snapshot } from '../core/types.ts';
@@ -87,7 +87,8 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
     const sent = { earlier, pending: follows?.pending };
     const { question: asked, outcome, failed, back } = await answerTyped(typed, question, snapshot, sent);
     const id = nextId.current++;
-    setEntries((list) => [...list, { id, question: asked, outcome, back: back === undefined ? undefined : { ask: back, earlier } }]);
+    const card = { id, question: asked, readBy: typed.modelName, outcome };
+    setEntries((list) => [...list, { ...card, back: back === undefined ? undefined : { ask: back, earlier } }]);
     if (!failed) {
       setText('');
       setAlone(false);
@@ -250,6 +251,7 @@ export function AnswerCard({
             {showTable ? 'Hide table' : 'Show table'}
           </button>
           {showTable && <ChartTable outcome={outcome} snapshot={snapshot} />}
+          <WorkedOut question={question.text} readBy={entry.readBy ?? 'Prepared question'} outcome={outcome} />
         </>
       )}
     </article>
@@ -316,6 +318,61 @@ function Controls({
         </div>
       )}
     </div>
+  );
+}
+
+const WORKED_OUT = 'How this was worked out';
+
+/** The question, who read it, the checked query and the totals, at the card's current settings. Closed at first. */
+function WorkedOut({
+  question,
+  readBy,
+  outcome,
+}: {
+  question: string;
+  readBy: string;
+  outcome: Extract<Outcome, { kind: 'result' }>;
+}) {
+  const [open, setOpen] = useState(false);
+  const regionId = useId();
+  const rows: [string, ReactNode][] = [
+    ['Question', question],
+    ['Read by', readBy],
+    ['Query', <pre className="whitespace-pre">{JSON.stringify(outcome.query, null, 2)}</pre>],
+    ['Current plan', formatCents(outcome.totals.current)],
+    ['Changed plan', formatCents(outcome.totals.changed)],
+  ];
+  return (
+    <>
+      {/* A fixed label, so aria-expanded alone says whether it is open. */}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={regionId}
+        onClick={() => setOpen((shown) => !shown)}
+        className="mt-3 block rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+      >
+        {WORKED_OUT}
+      </button>
+      {/* Focusable, so long lines can be scrolled with the keyboard. */}
+      <div
+        id={regionId}
+        hidden={!open}
+        tabIndex={0}
+        role="region"
+        aria-label={WORKED_OUT}
+        className="mt-3 max-h-96 overflow-auto"
+      >
+        <dl>
+          {rows.map(([term, detail]) => (
+            <div key={term} className="mt-2">
+              <dt className="font-medium">{term}</dt>
+              <dd className="tabular-nums">{detail}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </>
   );
 }
 

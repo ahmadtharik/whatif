@@ -269,6 +269,34 @@ describe('rerun', () => {
   });
 });
 
+describe('how an answer was worked out', () => {
+  it('has the checked query and the totals that equal the last row of a total line chart', () => {
+    const outcome = rerun(extraTfsa, { value: 500, months: 120 }, sam);
+    if (outcome.kind !== 'result') throw new Error('expected a result');
+    expect(outcome.query).toEqual(
+      (parseQuery({ ...(extraTfsa.toQuery(500) as object), assumptions: { months: 120 } }, sam) as { query: Query }).query,
+    );
+    const last = chartTable(outcome.chart, sam).rows.at(-1);
+    expect([outcome.totals.current, outcome.totals.changed]).toEqual(last?.values);
+    expect(formatCents(outcome.totals.current)).toBe('$294,941.71');
+    expect(formatCents(outcome.totals.changed)).toBe('$298,136.28');
+  });
+
+  it('is a closed region below the table button, read by the model or a prepared question', async () => {
+    const outcome = await answerQuestion(prepared, extraTfsa, sam);
+    const html = (readBy?: string) =>
+      renderToStaticMarkup(<AnswerCard entry={{ id: 0, question: extraTfsa, outcome, readBy }} snapshot={sam} />);
+    expect(html()).toMatch(/Show table.*aria-expanded="false"[^>]*>How this was worked out<\/button><div [^>]*hidden/);
+    expect(html()).toContain('<dd class="tabular-nums">Prepared question</dd>');
+    expect(html('Fake model')).toContain('<dd class="tabular-nums">Fake model</dd>');
+    expect(html()).toContain('<dd class="tabular-nums">$157,125.84</dd>');
+  });
+
+  it('is not shown without a result', () => {
+    expect(visibleText(car, { kind: 'sentence', text: 'No.' })).not.toContain('How this was worked out');
+  });
+});
+
 describe('typed questions', () => {
   const typed = (answer: (request: TypedRequest) => Promise<Answer>): Typed => ({ modelName: 'Fake model', ask: answer });
   const panel = (props: { typed?: Typed }) =>
