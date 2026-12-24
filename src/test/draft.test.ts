@@ -80,7 +80,11 @@ describe('draftToQuery: conversions', () => {
 
   it('passes every chart through', () => {
     for (const shape of [
+      { type: 'lines', metric: 'total' },
+      { type: 'lines', metric: 'TFSA' },
+      { type: 'lines', metric: 'RRSP' },
       { type: 'lines', metric: 'cash' },
+      { type: 'stacked', plan: 'current' },
       { type: 'stacked', plan: 'changed' },
       { type: 'bars' },
       { type: 'room', account: 'TFSA' },
