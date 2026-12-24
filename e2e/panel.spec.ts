@@ -30,9 +30,11 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
 });
 
-test('the questions are buttons, with the prepared-only line and the notes always visible', async ({ page }) => {
+// start:test runs the fake model, so the prepared questions are offered after the text box. The page
+// without a model is checked in src/test/panel.test.tsx.
+test('the questions are buttons, with the prepared-questions line and the notes always visible', async ({ page }) => {
   for (const question of QUESTIONS) await expect(page.getByRole('button', { name: question })).toBeVisible();
-  await expect(page.getByText('This demo answers prepared questions only.')).toBeVisible();
+  await expect(page.getByText('Or pick a prepared question.')).toBeVisible();
   await expect(page.getByText('Not financial advice')).toBeVisible();
   await expect(page.getByText(/income tax, RRSP refunds, inflation and currency conversion/)).toBeVisible();
   await expect(page.getByText(/Sam is made up/)).toBeVisible();

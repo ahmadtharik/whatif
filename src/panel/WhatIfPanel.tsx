@@ -4,29 +4,47 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatDollars, formatPercent, formatPeriod } from '../core/format.ts';
 import { DEFAULT_ASSUMPTIONS } from '../core/project.ts';
 import type { Snapshot } from '../core/types.ts';
-import { answerQuestion, chartTable, rerun, type Ask, type Outcome, type Settings } from './answer.ts';
+import {
+  answerQuestion,
+  answerTyped,
+  chartTable,
+  rerun,
+  type Ask,
+  type Asked,
+  type Outcome,
+  type Settings,
+  type Typed,
+} from './answer.ts';
 import { Chart } from './Chart.tsx';
 import { formatCents } from './format.ts';
 import type { Question } from './types.ts';
 
-export type { Answer, Ask } from './answer.ts';
+export type { Answer, Ask, Typed, TypedRequest } from './answer.ts';
 
 interface Props {
   snapshot: Snapshot;
   questions: Question[];
   ask: Ask;
+  /** Typed questions, only when a model is on. */
+  typed?: Typed;
 }
 
 interface Entry {
   id: number;
-  question: Question;
+  question: Asked;
   /** Null while the answer is being worked out. */
   outcome: Outcome | null;
 }
 
-export function WhatIfPanel({ snapshot, questions, ask }: Props) {
+const MAX_TEXT = 500;
+
+export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [text, setText] = useState('');
+  const [reading, setReading] = useState(false);
   const nextId = useRef(0);
+  const textId = useId();
+  const noteId = useId();
   const answers = useRef<HTMLDivElement>(null);
 
   // Brings a new answer into view once it is worked out. Changing an older answer does not scroll.
@@ -43,6 +61,18 @@ export function WhatIfPanel({ snapshot, questions, ask }: Props) {
     setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, outcome } : entry)));
   }
 
+  /** Sends the typed text. Only spaces are not sent. The text stays in the box if sending failed. */
+  async function send(typed: Typed) {
+    const question = text.trim();
+    if (question === '' || reading) return;
+    setReading(true);
+    const { question: asked, outcome, failed } = await answerTyped(typed, question, snapshot);
+    const id = nextId.current++;
+    setEntries((list) => [...list, { id, question: asked, outcome }]);
+    if (!failed) setText('');
+    setReading(false);
+  }
+
   const { annualReturn, yearlyTfsaRoom } = DEFAULT_ASSUMPTIONS;
 
   return (
@@ -51,7 +81,46 @@ export function WhatIfPanel({ snapshot, questions, ask }: Props) {
         <h2 id="questions-heading" className="text-lg font-semibold">
           Questions
         </h2>
-        <p className="mt-1">This demo answers prepared questions only. Pick one to see the answer.</p>
+        {typed && (
+          <form
+            className="mt-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send(typed);
+            }}
+          >
+            <label htmlFor={textId} className="block font-medium">
+              Your question
+            </label>
+            <div className="mt-1 flex flex-wrap gap-2">
+              <input
+                id={textId}
+                type="text"
+                value={text}
+                maxLength={MAX_TEXT}
+                aria-describedby={noteId}
+                onChange={(event) => setText(event.target.value)}
+                className="min-w-0 flex-1 basis-60 rounded border border-slate-500 bg-white px-3 py-2"
+              />
+              <button
+                type="submit"
+                disabled={reading}
+                className="rounded border border-slate-500 bg-white px-4 py-2 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Ask
+              </button>
+            </div>
+            <p id={noteId} className="mt-1 text-sm text-slate-700">
+              Claude reads your question. The amounts in the plan are not sent.
+            </p>
+            <p role="status" className="mt-1">
+              {reading ? 'Reading your question...' : ''}
+            </p>
+          </form>
+        )}
+        <p className="mt-1">
+          {typed ? 'Or pick a prepared question.' : 'This demo answers prepared questions only. Pick one to see the answer.'}
+        </p>
         <ul className="mt-3 flex flex-wrap gap-2">
           {questions.map((question) => (
             <li key={question.id}>
@@ -94,7 +163,7 @@ export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapsh
     [settings, first, question, snapshot],
   );
   const current: Settings | null =
-    settings ?? (first?.kind === 'result' ? { value: question.slider.value, months: first.months } : null);
+    settings ?? (first?.kind === 'result' ? { value: question.slider?.value ?? 0, months: first.months } : null);
 
   return (
     <article aria-labelledby={headingId} className="min-w-0 scroll-my-4 rounded border border-slate-300 p-4">
@@ -148,14 +217,13 @@ function Controls({
   settings,
   onChange,
 }: {
-  question: Question;
+  question: Asked;
   settings: Settings;
   onChange: (settings: Settings) => void;
 }) {
   const spanId = useId();
   const sliderId = useId();
   const { slider } = question;
-  const text = sliderText(slider, settings.value);
   // A query may have a period that is not in the list.
   const spans = TIME_SPANS.includes(settings.months) ? TIME_SPANS : [...TIME_SPANS, settings.months].sort((a, b) => a - b);
 
@@ -176,23 +244,26 @@ function Controls({
           ))}
         </select>
       </div>
-      <div className="flex min-w-0 items-center gap-2">
-        <label htmlFor={sliderId}>{slider.label}</label>
-        <input
-          id={sliderId}
-          type="range"
-          min={slider.min}
-          max={slider.max}
-          step={slider.step}
-          value={settings.value}
-          aria-valuetext={text}
-          onChange={(event) => onChange({ ...settings, value: Number(event.target.value) })}
-          className="w-40 min-w-0 accent-blue-700"
-        />
-        <output htmlFor={sliderId} className="tabular-nums">
-          {text}
-        </output>
-      </div>
+      {/* A typed answer has no slider. A follow-up changes the amount instead. */}
+      {slider && (
+        <div className="flex min-w-0 items-center gap-2">
+          <label htmlFor={sliderId}>{slider.label}</label>
+          <input
+            id={sliderId}
+            type="range"
+            min={slider.min}
+            max={slider.max}
+            step={slider.step}
+            value={settings.value}
+            aria-valuetext={sliderText(slider, settings.value)}
+            onChange={(event) => onChange({ ...settings, value: Number(event.target.value) })}
+            className="w-40 min-w-0 accent-blue-700"
+          />
+          <output htmlFor={sliderId} className="tabular-nums">
+            {sliderText(slider, settings.value)}
+          </output>
+        </div>
+      )}
     </div>
   );
 }

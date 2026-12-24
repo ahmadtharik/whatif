@@ -4,20 +4,24 @@ import { buildChart } from '@/core/chart';
 import { compare } from '@/core/compare';
 import { parseQuery } from '@/core/query';
 import type { BarSeries, LineSeries, Query } from '@/core/types';
+import { toAnswer } from '@/app/typed';
 import {
   answerQuestion,
+  answerTyped,
   chartTable,
   FAILED_SENTENCE,
   INVALID_SENTENCE,
   rerun,
+  type Answer,
   type Ask,
   type Outcome,
+  type Typed,
 } from '@/panel/answer';
 import { barsGoBelowZero, dollarAxis, goesBelowZero, stackEdges } from '@/panel/chartParts';
 import { formatCents, formatShortDollars } from '@/panel/format';
 import { questions } from '@/panel/questions';
 import type { Question } from '@/panel/types';
-import { AnswerCard, sliderText } from '@/panel/WhatIfPanel';
+import { AnswerCard, sliderText, WhatIfPanel } from '@/panel/WhatIfPanel';
 import { sam } from '@/snapshot/sam';
 
 const [extraTfsa, , , , car, bonus] = questions;
@@ -258,6 +262,91 @@ describe('rerun', () => {
       },
     };
     expect(rerun(throwing, { value: 500, months: 60 }, sam)).toEqual({ kind: 'sentence', text: FAILED_SENTENCE });
+  });
+});
+
+describe('typed questions', () => {
+  const typed = (answer: () => Promise<Answer>): Typed => ({ modelName: 'Fake model', ask: answer });
+  const panel = (props: { typed?: Typed }) =>
+    renderToStaticMarkup(<WhatIfPanel snapshot={sam} questions={questions} ask={prepared} {...props} />);
+
+  it('without a model, the page has no text box and keeps the prepared-only line', () => {
+    const html = panel({});
+    expect(html).toContain('This demo answers prepared questions only. Pick one to see the answer.');
+    expect(html).not.toContain('Your question');
+    expect(html).not.toContain('<input type="text"');
+    expect(html).not.toContain('Claude reads your question');
+  });
+
+  it('with a model, there is a labelled box of 500 characters, an Ask button and the privacy line', () => {
+    const html = panel({ typed: typed(async () => ({ kind: 'message', text: 'No.' })) });
+    expect(html).toMatch(/<label for="([^"]+)"[^>]*>Your question<\/label><div[^>]*><input id="\1" type="text"/);
+    expect(html).toContain('maxLength="500"');
+    expect(html).toMatch(/<button type="submit"[^>]*>Ask<\/button>/);
+    expect(html).toContain('Claude reads your question. The amounts in the plan are not sent.');
+    expect(html).toContain('Or pick a prepared question.');
+    expect(html).not.toContain('This demo answers prepared questions only.');
+    expect(html).toContain('role="status"');
+  });
+
+  it('an answer has the reading, facts, table button and time span, and no slider', async () => {
+    const input = extraTfsa.toQuery(500);
+    const { question, outcome, failed } = await answerTyped(
+      typed(async () => ({ kind: 'query', input })),
+      'What if I put an extra $500 a month into my TFSA?',
+      sam,
+    );
+    expect(failed).toBe(false);
+    const html = renderToStaticMarkup(<AnswerCard entry={{ id: 0, question, outcome }} snapshot={sam} />);
+    expect(html).toContain('Extra $500 a month to TFSA, 5 years, 6% return');
+    expect(html).toContain('Key facts');
+    expect(html).toContain('Show table');
+    expect(html).toContain('>Time span</label>');
+    expect(html).not.toContain('type="range"');
+    expect(rerun(question, { value: 0, months: 120 }, sam)).toMatchObject({
+      reading: 'Extra $500 a month to TFSA, 10 years, 6% return',
+    });
+  });
+
+  it('a question back and a message are sentences, and a failing ask keeps the text', async () => {
+    const back = await answerTyped(typed(async () => ({ kind: 'ask', text: 'How much?' })), 'A car?', sam);
+    expect(back).toMatchObject({ outcome: { kind: 'sentence', text: 'How much?' }, failed: false });
+    const thrown = await answerTyped(
+      typed(async () => {
+        throw new Error('offline');
+      }),
+      'A car?',
+      sam,
+    );
+    expect(thrown).toMatchObject({ outcome: { kind: 'sentence', text: FAILED_SENTENCE }, failed: true });
+    const declined = await answerTyped(typed(async () => ({ kind: 'message', text: 'No advice.' })), 'Tesla?', sam);
+    expect(declined).toMatchObject({ outcome: { kind: 'sentence', text: 'No advice.' }, failed: false });
+    const busy = await answerTyped(typed(async () => toAnswer(429, { error: 'Busy.' })), 'A car?', sam);
+    expect(busy).toMatchObject({ outcome: { kind: 'sentence', text: 'Busy.' }, failed: true });
+  });
+});
+
+describe('the reply from /api/ask', () => {
+  it('passes a query and a question back through', () => {
+    expect(toAnswer(200, { result: { kind: 'query', input: { changes: [] } } })).toEqual({
+      kind: 'query',
+      input: { changes: [] },
+    });
+    expect(toAnswer(200, { result: { kind: 'ask', text: 'How much?' } })).toEqual({ kind: 'ask', text: 'How much?' });
+  });
+
+  it('turns a decline, a failure, an error status and anything else into a message', () => {
+    expect(toAnswer(200, { result: { kind: 'decline', reason: 'advice', text: 'No advice.' } })).toEqual({
+      kind: 'message',
+      text: 'No advice.',
+    });
+    expect(toAnswer(200, { result: { kind: 'failed', text: 'Could not read.' } })).toEqual({
+      kind: 'message',
+      text: 'Could not read.',
+    });
+    expect(toAnswer(429, { error: 'Busy.' })).toEqual({ kind: 'message', text: 'Busy.', error: true });
+    expect(toAnswer(500, null)).toEqual({ kind: 'message', text: FAILED_SENTENCE, error: true });
+    expect(toAnswer(200, { result: { kind: 'other' } })).toEqual({ kind: 'message', text: FAILED_SENTENCE, error: true });
   });
 });
 
