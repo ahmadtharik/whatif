@@ -49,7 +49,7 @@ test('lines: the $500 question shows both plans, dashed and solid, with the tabl
   await expect(curves.first()).toHaveAttribute('stroke-dasharray', '6 4');
   expect(await curves.last().getAttribute('stroke-dasharray')).toBeNull();
   const ticks = await figure.locator('svg text').allTextContents();
-  expect(ticks).toEqual(expect.arrayContaining(['$40K', '$80K', '$120K', '$160K', '2028', '2032']));
+  expect(ticks).toEqual(expect.arrayContaining(['$50K', '$100K', '$150K', '$200K', '2028', '2032']));
   await expect(figure.locator('.recharts-reference-line')).toHaveCount(0);
 
   const tooltip = await hoverUntil(page, figure, 'January 2032');
@@ -81,6 +81,11 @@ test('lines: the car question draws a zero line, and cash below it in January 20
   const tooltip = await hoverUntil(page, figure, 'January 2028');
   await expect(tooltip).toContainText('Current plan: $13,800.00');
   await expect(tooltip).toContainText('Changed plan: -$1,200.00');
+});
+
+test('dollar axes use round steps, below zero too', async ({ page }) => {
+  const figure = await chartFor(page, car, 'Cash, current plan and changed plan');
+  await expect(figure.locator('.recharts-yAxis-tick-labels text')).toHaveText(['-$10K', '$0', '$10K', '$20K', '$30K', '$40K']);
 });
 
 test('stacked: the 10-year question stacks TFSA, RRSP and Cash, with the last month on hover', async ({ page }) => {

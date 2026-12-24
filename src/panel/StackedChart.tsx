@@ -5,11 +5,13 @@ import {
   CHART_HEIGHT,
   ChartLegend,
   ChartTooltip,
+  dollarAxis,
   GRID,
   goesBelowZero,
   januaryTicks,
   MARGIN,
   monthRows,
+  stackEdges,
   TICK,
   Y_AXIS_WIDTH,
   yearOf,
@@ -22,13 +24,14 @@ const color = (key: LineSeries['key']) => ACCOUNT_COLOR[key === 'TFSA' || key ==
 /** One plan's accounts stacked on each other, month by month. */
 export function StackedChart({ series, snapshot, measure }: { series: LineSeries[]; snapshot: Snapshot; measure: string }) {
   const rows = monthRows(series, snapshot);
+  const axis = dollarAxis(stackEdges(series));
   return (
     <>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
         <AreaChart data={rows} margin={MARGIN}>
           <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis dataKey="date" ticks={januaryTicks(rows)} tickFormatter={yearOf} tick={TICK} />
-          <YAxis tickFormatter={formatShortDollars} tick={TICK} width={Y_AXIS_WIDTH} />
+          <YAxis {...axis} tickFormatter={formatShortDollars} tick={TICK} width={Y_AXIS_WIDTH} />
           {goesBelowZero(series) && <ReferenceLine y={0} {...ZERO_LINE} />}
           <Tooltip content={(props) => <ChartTooltip {...props} measure={measure} />} />
           {series.map((s) => (

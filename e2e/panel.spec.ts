@@ -10,7 +10,7 @@ const QUESTIONS = [
   'What if returns are 4%?',
   'What does my plan look like in 10 years?',
 ];
-const [extraTfsa, , , , car, bonus, , tenYears] = QUESTIONS;
+const [extraTfsa, fourDays, rent, allTfsa, car, bonus, returns, tenYears] = QUESTIONS;
 
 async function ask(page: Page, question: string): Promise<Locator> {
   await page.getByRole('button', { name: question }).click();
@@ -48,6 +48,91 @@ test('the $500 question shows its reading and key facts', async ({ page }) => {
     'RRSP runs out of room in June 2030.',
     'Emergency target reached in October 2030 (September 2028 in the current plan).',
   ]);
+});
+
+const EXACT = [
+  {
+    question: fourDays,
+    reading: 'Income down 20% from July 2027, 5 years, 6% return',
+    facts: [
+      'Total after 5 years: $74,405, $80,594 less than the current plan.',
+      'TFSA does not run out of room within this period (December 2031 in the current plan).',
+      'RRSP does not run out of room within this period (June 2030 in the current plan).',
+      'Emergency target not reached within this period (September 2028 in the current plan).',
+    ],
+  },
+  {
+    question: rent,
+    reading: 'Expenses up $300 a month, 5 years, 6% return',
+    facts: [
+      'Total after 5 years: $134,706, $20,293 less than the current plan.',
+      'TFSA does not run out of room within this period (December 2031 in the current plan).',
+      'RRSP runs out of room in April 2031 (June 2030 in the current plan).',
+      'Emergency target reached in February 2029 (September 2028 in the current plan).',
+    ],
+  },
+  {
+    question: allTfsa,
+    reading: 'Split 100% TFSA, 5 years, 6% return',
+    facts: [
+      'Total after 5 years: $153,301, $1,698 less than the current plan.',
+      'TFSA runs out of room in October 2028 (December 2031 in the current plan).',
+      'RRSP does not run out of room within this period (June 2030 in the current plan).',
+      'Emergency target reached in December 2028 (September 2028 in the current plan).',
+    ],
+  },
+  {
+    question: returns,
+    reading: 'No changes, 5 years, 4% return',
+    facts: [
+      'Total after 5 years: $146,641, $8,358 less than the current plan.',
+      'TFSA runs out of room in December 2031.',
+      'RRSP runs out of room in June 2030.',
+    ],
+  },
+];
+
+for (const { question, reading, facts } of EXACT) {
+  test(`exact reading and key facts: ${question}`, async ({ page }) => {
+    const answer = await ask(page, question);
+    await expect(answer.getByText(reading, { exact: true })).toBeVisible();
+    await expect(answer.getByRole('list', { name: 'Key facts' }).getByRole('listitem')).toHaveText(facts);
+  });
+}
+
+test('the all-in-TFSA question has a table of the room left each month', async ({ page }) => {
+  const answer = await ask(page, allTfsa);
+  await answer.getByRole('button', { name: 'Show table' }).click();
+  const table = answer.getByRole('table', { name: 'Contribution room by month' });
+  await expect(table.getByRole('columnheader')).toHaveText(['Month', 'Current plan', 'Changed plan']);
+  const cells = await rows(table);
+  expect(cells).toHaveLength(61);
+  expect(cells[0]).toEqual(['January 2027', '$22,600.00', '$22,600.00']);
+  expect(cells[21]).toEqual(['October 2028', '$11,200.00', '$0.00']);
+  expect(cells[60]).toEqual(['January 2032', '$6,600.00', '$6,000.00']);
+});
+
+test('each new answer comes into view, and changing an older one does not scroll', async ({ page }) => {
+  for (const question of QUESTIONS) {
+    await ask(page, question);
+    await expect(page.getByRole('heading', { name: question, level: 3 })).toBeInViewport();
+  }
+  const first = page.getByRole('article', { name: extraTfsa });
+  await first.getByRole('slider').scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await first.getByRole('slider').press('ArrowRight');
+  await expect(first.locator('output')).toHaveText('$550');
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});
+
+test('the table button says whether the table is open once, in its label', async ({ page }) => {
+  const answer = await ask(page, car);
+  const button = answer.getByRole('button', { name: /table$/ });
+  await expect(button).toHaveText('Show table');
+  await expect(button).not.toHaveAttribute('aria-expanded');
+  await button.click();
+  await expect(button).toHaveText('Hide table');
+  await expect(button).not.toHaveAttribute('aria-expanded');
 });
 
 test('Show table shows every month to the cent, and Hide table hides it', async ({ page }) => {

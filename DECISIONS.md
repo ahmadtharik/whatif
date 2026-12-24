@@ -65,3 +65,7 @@ A chart alone does not say why the lines bend, for example that the TFSA is full
 ## Browser tests use the Chrome already installed (Dec 23, 2026)
 
 In M1 the reviewer had no browser and read the page's HTML. That is not enough for charts and a slider. Playwright can use the Chrome on this computer and on GitHub's machines, so there is no browser to download.
+
+## Chart axes use our own steps (Dec 24, 2026)
+
+Recharts chose steps such as $10.5K, which are hard to read. Its option for round steps left as much as 61% of a chart empty. A small function in `src/panel/chartParts.tsx` now picks round steps and stops at the last one the data needs. It only sets the scale. The amounts shown still come from the calculator.

@@ -4,6 +4,7 @@ import {
   CHART_HEIGHT,
   ChartLegend,
   ChartTooltip,
+  dollarAxis,
   GRID,
   goesBelowZero,
   januaryTicks,
@@ -26,6 +27,7 @@ interface Props {
 /** Both plans as lines over the months: the current plan dashed, the changed plan solid. */
 export function PlanLines({ series, snapshot, measure }: Props) {
   const rows = monthRows(series, snapshot);
+  const axis = dollarAxis(series.flatMap((s) => s.points.map((point) => point.value)));
   const style = (key: LineSeries['key']) => PLAN_STYLE[key === 'current' ? 'current' : 'changed'];
   return (
     <>
@@ -33,7 +35,7 @@ export function PlanLines({ series, snapshot, measure }: Props) {
         <LineChart data={rows} margin={MARGIN}>
           <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis dataKey="date" ticks={januaryTicks(rows)} tickFormatter={yearOf} tick={TICK} />
-          <YAxis tickFormatter={formatShortDollars} tick={TICK} width={Y_AXIS_WIDTH} />
+          <YAxis {...axis} tickFormatter={formatShortDollars} tick={TICK} width={Y_AXIS_WIDTH} />
           {goesBelowZero(series) && <ReferenceLine y={0} {...ZERO_LINE} />}
           <Tooltip content={(props) => <ChartTooltip {...props} measure={measure} />} />
           {series.map((s) => (

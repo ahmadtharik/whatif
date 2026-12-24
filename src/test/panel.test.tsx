@@ -13,7 +13,7 @@ import {
   type Ask,
   type Outcome,
 } from '@/panel/answer';
-import { barsGoBelowZero, goesBelowZero } from '@/panel/chartParts';
+import { barsGoBelowZero, dollarAxis, goesBelowZero, stackEdges } from '@/panel/chartParts';
 import { formatCents, formatShortDollars } from '@/panel/format';
 import { questions } from '@/panel/questions';
 import type { Question } from '@/panel/types';
@@ -145,6 +145,31 @@ describe('the zero line', () => {
     expect(barsGoBelowZero([bar('current', { total: -5 }), bar('changed', {})])).toBe(true);
     expect(barsGoBelowZero([bar('current', {}), bar('changed', { cash: 0 })])).toBe(false);
     expect(barsGoBelowZero([bar('current', {}), bar('changed', {})])).toBe(false);
+  });
+});
+
+describe('the dollar axis', () => {
+  it('has round steps that fit zero and every value', () => {
+    expect(dollarAxis([13_800, -1_200, 30_200]).ticks).toEqual([-10_000, 0, 10_000, 20_000, 30_000, 40_000]);
+    expect(dollarAxis([41_820, 157_125.84]).ticks).toEqual([0, 50_000, 100_000, 150_000, 200_000]);
+    expect(dollarAxis([100_000, 40_000])).toEqual({ ticks: [0, 25_000, 50_000, 75_000, 100_000], domain: [0, 100_000] });
+    expect(dollarAxis([-300, -900]).ticks).toEqual([-1_000, -750, -500, -250, 0]);
+    expect(dollarAxis([36_000]).ticks).toEqual([0, 10_000, 20_000, 30_000, 40_000]);
+  });
+
+  it('still has an axis when every value is zero', () => {
+    const { domain } = dollarAxis([0, 0]);
+    expect(domain[0]).toBe(0);
+    expect(domain[1]).toBeGreaterThan(0);
+  });
+
+  it('fits the running total of stacked accounts', () => {
+    const area = (key: LineSeries['key'], ...values: number[]): LineSeries => ({
+      key,
+      label: key,
+      points: values.map((value, month) => ({ month, date: '2027-01', value })),
+    });
+    expect(stackEdges([area('TFSA', 10, 20), area('RRSP', 1, 2), area('cash', -5, 3)])).toEqual([10, 20, 11, 22, 6, 25]);
   });
 });
 

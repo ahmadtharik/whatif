@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { BarSeries } from '../core/types.ts';
-import { barsGoBelowZero, ChartLegend, ChartTooltip, GRID, PLAN_STYLE, TICK, ZERO_LINE } from './chartParts.tsx';
+import { barsGoBelowZero, ChartLegend, ChartTooltip, dollarAxis, GRID, PLAN_STYLE, TICK, ZERO_LINE } from './chartParts.tsx';
 import { formatShortDollars } from './format.ts';
 
 const ACCOUNTS = [
@@ -33,12 +33,13 @@ export function BarsChart({ series, measure }: { series: BarSeries[]; measure: s
     return row;
   });
   const below = barsGoBelowZero(series);
+  const axis = dollarAxis(series.flatMap((s) => Object.values(s.values)));
   return (
     <>
       <ResponsiveContainer width="100%" height={340}>
         <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 64, bottom: 0, left: 0 }} barGap={2}>
           <CartesianGrid stroke={GRID} horizontal={false} />
-          <XAxis type="number" tickFormatter={formatShortDollars} tick={TICK} />
+          <XAxis type="number" {...axis} tickFormatter={formatShortDollars} tick={TICK} />
           <YAxis type="category" dataKey="label" tick={TICK} width={48} />
           {below && <ReferenceLine x={0} {...ZERO_LINE} />}
           <Tooltip cursor={{ fill: '#f1f5f9' }} content={(props) => <ChartTooltip {...props} measure={measure} />} />
