@@ -52,6 +52,7 @@ export function BarsChart({ series, measure }: { series: BarSeries[]; measure: s
               stroke={PLAN_STYLE[s.key].color}
               strokeDasharray={PLAN_STYLE[s.key].dash}
               strokeWidth={1.5}
+              isAnimationActive={false}
             >
               <LabelList position="right" formatter={() => SHORT[s.key]} fill="#334155" fontSize={12} />
             </Bar>

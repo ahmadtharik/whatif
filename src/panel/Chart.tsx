@@ -8,7 +8,7 @@ import { StackedChart } from './StackedChart.tsx';
 
 /**
  * The chart chosen for the question, in a figure named for what it shows.
- * Recharts turns its own animation off when the visitor asks for reduced motion.
+ * Charts are not animated: while a line slides into place it shows amounts that are not in the results.
  */
 export function Chart({ chart, figure, snapshot }: { chart: ChartData; figure: Figure; snapshot: Snapshot }) {
   const captionId = useId();
