@@ -71,6 +71,10 @@ describe('recorded replies', () => {
     const next = await query('$15,000, next January', { pending });
     expect(next.changes).toEqual([{ kind: 'oneOff', direction: 'cost', amount: 15000, month: 12 }]);
     expect(next.chart).toEqual({ type: 'lines', metric: 'cash' });
-    expect((await read('$15,000, next January')).kind).toBe('ask');
+    expect(await read('$15,000, next January')).toEqual({ kind: 'ask', text: 'What would the $15,000 be for?' });
+  });
+
+  it('"no, $300" with no earlier answer asks what should be $300', async () => {
+    expect(await read('no, $300')).toEqual({ kind: 'ask', text: 'What should be $300?' });
   });
 });
