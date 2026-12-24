@@ -25,3 +25,15 @@ The builder of the first M1 ticket started the app to check its work, and the se
 ## A small follow-up fix put a ticket over the size limit (Dec 23, 2026)
 
 The M2 charts ticket passed all its test cases, then the reviewer asked for two missing tests. Adding them took the change to 611 lines, and Foreman stops anything over 600 so a person can look. The run then waited 3 hours 43 minutes for an answer. Ahmad approved the change as it was. Next time, plan tickets with room for a round of fixes, and split a ticket that builds four things at once.
+
+## A ticket left out a file it needed (Dec 24, 2026)
+
+The M3 ticket that connects typed questions to the site did not list `src/app/page.tsx`. The page could no longer import the site settings, because they now load code that runs only on the server. The reviewer passed everything else and stopped on that. The list was corrected and the ticket passed. Next time, check which files import a file before planning a change to it.
+
+## "From $1,400 to $1,650" is read as total spending (Dec 24, 2026)
+
+Asked about rent going from $1,400 to $1,650, Claude sometimes sets all spending to $1,650 a month. The answer is then far too good. Other times it subtracts the two amounts itself, which the model must never do. The draft it fills in has no way to write "from this to that". Found by typing 20 questions on real Claude after the M3 run. The trial before the run had no question like it. Not fixed yet.
+
+## Claude asks for the emergency target the plan already has (Dec 24, 2026)
+
+"When will I reach my emergency target?" gets a question back asking for the amount. The model never sees the plan's amounts, and nothing tells it that the plan has a target. Not fixed yet.
