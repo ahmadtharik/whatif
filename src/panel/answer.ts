@@ -7,10 +7,24 @@ import { parseQuery } from '../core/query.ts';
 import type { ChartData, ChartRequest, Snapshot } from '../core/types.ts';
 import type { Question } from './types.ts';
 
-/** What `ask` returns: a raw query for `parseQuery`, or a plain message to show as it is. */
-export type Answer = { kind: 'query'; input: unknown } | { kind: 'message'; text: string };
+/** What `ask` returns: a raw query for `parseQuery`, a question back, or a plain message to show as it is. */
+export type Answer = { kind: 'query'; input: unknown } | { kind: 'ask'; text: string } | { kind: 'message'; text: string };
 
 export type Ask = (question: Question) => Promise<Answer>;
+
+/** What a typed question sends. Follow-ups come later. */
+export interface TypedRequest {
+  text: string;
+}
+
+/** Typed questions, when a model is on. */
+export interface Typed {
+  modelName: string;
+  ask(request: TypedRequest): Promise<Answer>;
+}
+
+/** What an answer card needs from its question. A typed question has no slider. */
+export type Asked = Pick<Question, 'text' | 'toQuery'> & { slider?: Question['slider'] };
 
 /** A worked-out answer, or a plain sentence when there is none. */
 export type Outcome =
@@ -22,7 +36,7 @@ export const FAILED_SENTENCE = 'Sorry, something went wrong while answering. Try
 
 /** Turns an answer into what the panel shows. Never throws. */
 export function readAnswer(answer: Answer, snapshot: Snapshot): Outcome {
-  if (answer.kind === 'message') return { kind: 'sentence', text: answer.text };
+  if (answer.kind !== 'query') return { kind: 'sentence', text: answer.text };
   const parsed = parseQuery(answer.input, snapshot);
   if (!parsed.ok) return { kind: 'sentence', text: INVALID_SENTENCE };
   const comparison = compare(snapshot, parsed.query);
@@ -79,6 +93,30 @@ export async function answerQuestion(ask: Ask, question: Question, snapshot: Sna
   }
 }
 
+/**
+ * Asks a typed question. Returns the question for its card and what the card shows. `failed` is true when
+ * `ask` threw, so the visitor's text can stay in the box. Never throws.
+ */
+export async function answerTyped(
+  typed: Typed,
+  text: string,
+  snapshot: Snapshot,
+): Promise<{ question: Asked; outcome: Outcome; failed: boolean }> {
+  let answer: Answer;
+  try {
+    answer = await typed.ask({ text });
+  } catch {
+    return { question: { text, toQuery: () => null }, outcome: { kind: 'sentence', text: FAILED_SENTENCE }, failed: true };
+  }
+  const input = answer.kind === 'query' ? answer.input : null;
+  const question: Asked = { text, toQuery: () => structuredClone(input) };
+  try {
+    return { question, outcome: readAnswer(answer, snapshot), failed: false };
+  } catch {
+    return { question, outcome: { kind: 'sentence', text: FAILED_SENTENCE }, failed: false };
+  }
+}
+
 /** What the visitor set on an answer's controls. */
 export interface Settings {
   /** The slider's value. */
@@ -88,7 +126,7 @@ export interface Settings {
 }
 
 /** The question's query at these settings, read the same way as an answer. Never throws. */
-export function rerun(question: Question, settings: Settings, snapshot: Snapshot): Outcome {
+export function rerun(question: Asked, settings: Settings, snapshot: Snapshot): Outcome {
   try {
     const input = question.toQuery(settings.value) as { assumptions?: object };
     const assumptions = { ...input.assumptions, months: settings.months };
