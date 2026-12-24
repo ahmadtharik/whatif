@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatDollars, formatPercent, formatPeriod } from '../core/format.ts';
 import { DEFAULT_ASSUMPTIONS } from '../core/project.ts';
 import type { Snapshot } from '../core/types.ts';
@@ -27,6 +27,14 @@ interface Entry {
 export function WhatIfPanel({ snapshot, questions, ask }: Props) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const nextId = useRef(0);
+  const answers = useRef<HTMLDivElement>(null);
+
+  // Brings a new answer into view once it is worked out. Changing an older answer does not scroll.
+  const latest = entries.at(-1);
+  const latestReady = latest !== undefined && latest.outcome !== null;
+  useEffect(() => {
+    if (latestReady) answers.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  }, [latest?.id, latestReady]);
 
   async function choose(question: Question) {
     const id = nextId.current++;
@@ -65,7 +73,7 @@ export function WhatIfPanel({ snapshot, questions, ask }: Props) {
         inflation and currency conversion. Not financial advice.
       </p>
 
-      <div role="log" aria-live="polite" aria-label="Answers" className="space-y-6">
+      <div ref={answers} role="log" aria-live="polite" aria-label="Answers" className="space-y-6">
         {entries.map((entry) => (
           <AnswerCard key={entry.id} entry={entry} snapshot={snapshot} />
         ))}
@@ -89,7 +97,7 @@ export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapsh
     settings ?? (first?.kind === 'result' ? { value: question.slider.value, months: first.months } : null);
 
   return (
-    <article aria-labelledby={headingId} className="min-w-0 rounded border border-slate-300 p-4">
+    <article aria-labelledby={headingId} className="min-w-0 scroll-my-4 rounded border border-slate-300 p-4">
       <h3 id={headingId} className="font-semibold">
         {question.text}
       </h3>
@@ -113,9 +121,9 @@ export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapsh
       {current !== null && <Controls question={question} settings={current} onChange={setSettings} />}
       {outcome?.kind === 'result' && (
         <>
+          {/* The label says whether the table is open, so aria-expanded would announce it twice. */}
           <button
             type="button"
-            aria-expanded={showTable}
             onClick={() => setShowTable((shown) => !shown)}
             className="mt-3 rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
           >

@@ -42,6 +42,28 @@ export function januaryTicks(rows: MonthRow[]): string[] {
   return rows.map((row) => row.date).filter((date) => date.endsWith('-01'));
 }
 
+/**
+ * Axis settings for dollar amounts: zero and every value fit, and the steps are round (1, 2, 2.5 or 5 times a
+ * power of ten), such as $10K. Recharts' own steps are either uneven, such as $10.5K, or leave much of the chart empty.
+ */
+export function dollarAxis(values: number[]): { ticks: number[]; domain: [number, number] } {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const rough = (high - low || 1) / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = ([1, 2, 2.5, 5].find((size) => size * power >= rough) ?? 10) * power;
+  const first = Math.floor(low / step);
+  const last = Math.max(Math.ceil(high / step), first + 1);
+  const ticks = Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step);
+  return { ticks, domain: [ticks[0], ticks[ticks.length - 1]] };
+}
+
+/** Every edge of the stacked areas: each month's running total, account by account. */
+export function stackEdges(series: LineSeries[]): number[] {
+  const totals = series[0].points.map(() => 0);
+  return series.flatMap((s) => s.points.map((point, index) => (totals[index] += point.value)));
+}
+
 export const yearOf = (date: string) => date.slice(0, 4);
 
 /** True when any value is below zero. Exactly zero does not count, so no zero line is drawn for it. */
