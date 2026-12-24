@@ -111,6 +111,15 @@ test('a failed request keeps the text, and the next try is answered', async ({ p
   await expect(box(page)).toHaveValue('');
 });
 
+test('an error status shows its sentence and keeps the text', async ({ page }) => {
+  await page.route('**/api/ask', (route) =>
+    route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"Busy, try again."}' }),
+  );
+  const card = await ask(page, TFSA);
+  await expect(card.getByText('Busy, try again.')).toBeVisible();
+  await expect(box(page)).toHaveValue(TFSA);
+});
+
 test('works by keyboard at 375 pixels without scrolling sideways', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.keyboard.press('Tab');

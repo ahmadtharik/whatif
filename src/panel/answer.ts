@@ -7,8 +7,14 @@ import { parseQuery } from '../core/query.ts';
 import type { ChartData, ChartRequest, Snapshot } from '../core/types.ts';
 import type { Question } from './types.ts';
 
-/** What `ask` returns: a raw query for `parseQuery`, a question back, or a plain message to show as it is. */
-export type Answer = { kind: 'query'; input: unknown } | { kind: 'ask'; text: string } | { kind: 'message'; text: string };
+/**
+ * What `ask` returns: a raw query for `parseQuery`, a question back, or a plain message to show as it is.
+ * `error` marks a message that reports an error rather than answers, so a typed question can stay in the box.
+ */
+export type Answer =
+  | { kind: 'query'; input: unknown }
+  | { kind: 'ask'; text: string }
+  | { kind: 'message'; text: string; error?: true };
 
 export type Ask = (question: Question) => Promise<Answer>;
 
@@ -95,7 +101,7 @@ export async function answerQuestion(ask: Ask, question: Question, snapshot: Sna
 
 /**
  * Asks a typed question. Returns the question for its card and what the card shows. `failed` is true when
- * `ask` threw, so the visitor's text can stay in the box. Never throws.
+ * `ask` threw or returned an error message, so the visitor's text can stay in the box. Never throws.
  */
 export async function answerTyped(
   typed: Typed,
@@ -110,8 +116,9 @@ export async function answerTyped(
   }
   const input = answer.kind === 'query' ? answer.input : null;
   const question: Asked = { text, toQuery: () => structuredClone(input) };
+  const failed = answer.kind === 'message' && answer.error === true;
   try {
-    return { question, outcome: readAnswer(answer, snapshot), failed: false };
+    return { question, outcome: readAnswer(answer, snapshot), failed };
   } catch {
     return { question, outcome: { kind: 'sentence', text: FAILED_SENTENCE }, failed: false };
   }

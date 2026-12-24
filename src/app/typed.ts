@@ -5,12 +5,13 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * Turns a reply from `POST /api/ask` into what the panel shows. A query and a question back pass through.
- * `decline`, `failed`, any error status and anything unexpected become a plain message.
+ * `decline`, `failed`, any error status and anything unexpected become a plain message. An error status and
+ * anything unexpected are marked as errors, so the visitor's text stays in the box.
  */
 export function toAnswer(status: number, body: unknown): Answer {
   if (status !== 200) {
     const error = isObject(body) && typeof body.error === 'string' ? body.error : FAILED_SENTENCE;
-    return { kind: 'message', text: error };
+    return { kind: 'message', text: error, error: true };
   }
   const result = isObject(body) && isObject(body.result) ? body.result : {};
   if (result.kind === 'query') return { kind: 'query', input: result.input };
@@ -18,7 +19,7 @@ export function toAnswer(status: number, body: unknown): Answer {
   if ((result.kind === 'decline' || result.kind === 'failed') && typeof result.text === 'string') {
     return { kind: 'message', text: result.text };
   }
-  return { kind: 'message', text: FAILED_SENTENCE };
+  return { kind: 'message', text: FAILED_SENTENCE, error: true };
 }
 
 /** Posts a typed question. Throws only when the request itself fails, such as when the server is not reachable. */

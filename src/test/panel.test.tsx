@@ -319,6 +319,10 @@ describe('typed questions', () => {
       sam,
     );
     expect(thrown).toMatchObject({ outcome: { kind: 'sentence', text: FAILED_SENTENCE }, failed: true });
+    const declined = await answerTyped(typed(async () => ({ kind: 'message', text: 'No advice.' })), 'Tesla?', sam);
+    expect(declined).toMatchObject({ outcome: { kind: 'sentence', text: 'No advice.' }, failed: false });
+    const busy = await answerTyped(typed(async () => toAnswer(429, { error: 'Busy.' })), 'A car?', sam);
+    expect(busy).toMatchObject({ outcome: { kind: 'sentence', text: 'Busy.' }, failed: true });
   });
 });
 
@@ -340,9 +344,9 @@ describe('the reply from /api/ask', () => {
       kind: 'message',
       text: 'Could not read.',
     });
-    expect(toAnswer(429, { error: 'Busy.' })).toEqual({ kind: 'message', text: 'Busy.' });
-    expect(toAnswer(500, null)).toEqual({ kind: 'message', text: FAILED_SENTENCE });
-    expect(toAnswer(200, { result: { kind: 'other' } })).toEqual({ kind: 'message', text: FAILED_SENTENCE });
+    expect(toAnswer(429, { error: 'Busy.' })).toEqual({ kind: 'message', text: 'Busy.', error: true });
+    expect(toAnswer(500, null)).toEqual({ kind: 'message', text: FAILED_SENTENCE, error: true });
+    expect(toAnswer(200, { result: { kind: 'other' } })).toEqual({ kind: 'message', text: FAILED_SENTENCE, error: true });
   });
 });
 
