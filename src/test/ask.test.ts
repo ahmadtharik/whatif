@@ -62,6 +62,7 @@ describe('handleAsk: checks', () => {
     ['a host that only ends in localhost', { host: 'evil.localhost:4173', origin: 'http://evil.localhost:4173' }],
     ['a port longer than 5 digits', { host: 'localhost:123456', origin: 'http://localhost:123456' }],
     ['a host with other characters in place of the dots', { host: '127a0a0a1', origin: 'http://127a0a0a1' }],
+    ['a colon with no port', { host: 'localhost:', origin: 'http://localhost:' }],
   ])('answers 403 for %s, before the content type', async (_, headers) => {
     await expectError(await ask('{', { headers: { ...headers, 'content-type': 'text/plain' } }), 403, ASK_ERRORS.forbidden);
   });
@@ -70,6 +71,11 @@ describe('handleAsk: checks', () => {
     const response = await ask({ text: 'a' }, {
       headers: { host: '127.0.0.1', origin: 'http://127.0.0.1', 'content-type': 'application/json; charset=utf-8' },
     });
+    expect(response.status).toBe(200);
+  });
+
+  it('accepts a 5-digit port', async () => {
+    const response = await ask({ text: 'a' }, { headers: { host: 'localhost:54321', origin: 'http://localhost:54321' } });
     expect(response.status).toBe(200);
   });
 
