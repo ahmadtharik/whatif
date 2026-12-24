@@ -4,7 +4,7 @@ import { formatMonth } from '@/core/format';
 import type { Question } from '@/panel/types';
 import { questions } from '@/panel/questions';
 import { WhatIfPanel, type Answer } from '@/panel/WhatIfPanel';
-import { snapshot } from './config';
+import { sam as snapshot } from '@/snapshot/sam';
 
 /** M2 looks up the prepared question. M3 replaces this with a model. */
 async function ask(question: Question): Promise<Answer> {

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:claude": "node scripts/dev-claude.mjs",
     "build": "next build",
     "start": "next start",
     "start:test": "node scripts/start-test.mjs",
