@@ -8,3 +8,6 @@ next-env.d.ts
 
 # Local reference notes, never committed
 /private/
+
+# Failed questions from the model, never committed
+/logs/
