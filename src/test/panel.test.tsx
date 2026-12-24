@@ -4,12 +4,20 @@ import { buildChart } from '@/core/chart';
 import { compare } from '@/core/compare';
 import { parseQuery } from '@/core/query';
 import type { BarSeries, LineSeries, Query } from '@/core/types';
-import { answerQuestion, chartTable, FAILED_SENTENCE, INVALID_SENTENCE, type Ask, type Outcome } from '@/panel/answer';
+import {
+  answerQuestion,
+  chartTable,
+  FAILED_SENTENCE,
+  INVALID_SENTENCE,
+  rerun,
+  type Ask,
+  type Outcome,
+} from '@/panel/answer';
 import { barsGoBelowZero, goesBelowZero } from '@/panel/chartParts';
 import { formatCents, formatShortDollars } from '@/panel/format';
 import { questions } from '@/panel/questions';
 import type { Question } from '@/panel/types';
-import { AnswerCard } from '@/panel/WhatIfPanel';
+import { AnswerCard, sliderText } from '@/panel/WhatIfPanel';
 import { sam } from '@/snapshot/sam';
 
 const [extraTfsa, , , , car, bonus] = questions;
@@ -168,5 +176,85 @@ describe('chartTable', () => {
       { label: 'Cash', values: [current.values.cash, changed.values.cash] },
       { label: 'Total', values: [current.values.total, changed.values.total] },
     ]);
+  });
+});
+
+describe('rerun', () => {
+  const [, fourDays, , allTfsa, , , returns, tenYears] = questions;
+
+  function result(question: Question, value: number, months: number) {
+    const outcome = rerun(question, { value, months }, sam);
+    if (outcome.kind !== 'result') throw new Error('expected a result');
+    return outcome;
+  }
+
+  it("starts at the query's own period", async () => {
+    const first = await answerQuestion(prepared, extraTfsa, sam);
+    const ten = await answerQuestion(prepared, tenYears, sam);
+    expect(first.kind === 'result' && first.months).toBe(60);
+    expect(ten.kind === 'result' && ten.months).toBe(120);
+  });
+
+  it('uses the slider value and the time span together', () => {
+    const outcome = result(extraTfsa, 1000, 120);
+    expect(outcome.reading).toBe('Extra $1,000 a month to TFSA, 10 years, 6% return');
+    expect(outcome.facts[0].text).toBe('Total after 10 years: $299,142, $4,200 more than the current plan.');
+    const table = chartTable(outcome.chart, sam);
+    expect(table.rows).toHaveLength(121);
+    expect(table.rows[120].label).toBe('January 2037');
+  });
+
+  it('matches the calculator run on its own at the new settings', () => {
+    const parsed = parseQuery({ ...(extraTfsa.toQuery(1000) as object), assumptions: { months: 120 } }, sam);
+    if (!parsed.ok) throw new Error('did not parse');
+    const months = compare(sam, parsed.query).changed.months;
+    const chart = result(extraTfsa, 1000, 120).chart;
+    if (chart.type !== 'lines') throw new Error('expected lines');
+    expect(chart.series[1].points.at(-1)?.value).toBe(months.at(-1)?.total);
+  });
+
+  it("keeps a query's own assumptions and replaces only the period", () => {
+    expect(result(returns, 7.5, 60).reading).toBe('No changes, 5 years, 7.5% return');
+    expect(result(tenYears, 6, 12).reading).toBe('No changes, 1 year, 6% return');
+  });
+
+  it('reads percent sliders as whole percents', () => {
+    expect(result(allTfsa, 0, 60).reading).toBe('Split 100% cash, 5 years, 6% return');
+    expect(result(fourDays, 50, 360).reading).toBe('Income down 50% from July 2027, 30 years, 6% return');
+  });
+
+  it('gives a plain sentence when the query cannot be read', () => {
+    const broken: Question = { ...extraTfsa, toQuery: () => ({ changes: 5 }) };
+    expect(rerun(broken, { value: 500, months: 60 }, sam)).toEqual({ kind: 'sentence', text: INVALID_SENTENCE });
+    const throwing: Question = {
+      ...extraTfsa,
+      toQuery: () => {
+        throw new Error('bad');
+      },
+    };
+    expect(rerun(throwing, { value: 500, months: 60 }, sam)).toEqual({ kind: 'sentence', text: FAILED_SENTENCE });
+  });
+});
+
+describe('the controls of an answer', () => {
+  it('show the time span, and the slider value written next to it and as its spoken value', async () => {
+    const outcome = await answerQuestion(prepared, extraTfsa, sam);
+    const html = renderToStaticMarkup(<AnswerCard entry={{ id: 0, question: extraTfsa, outcome }} snapshot={sam} />);
+    expect(html).toContain('>Time span</label>');
+    expect(html).toMatch(/<option value="60" selected="">5 years<\/option>/);
+    expect(html).toContain('>Monthly amount</label>');
+    expect(html).toContain('aria-valuetext="$500"');
+    expect(html).toMatch(/<output[^>]*>\$500<\/output>/);
+  });
+
+  it('write percent values as percents', () => {
+    expect(sliderText(questions[6].slider, 7.5)).toBe('7.5%');
+    expect(sliderText(questions[1].slider, 20)).toBe('20%');
+    expect(sliderText(extraTfsa.slider, 1500)).toBe('$1,500');
+  });
+
+  it('are not shown while waiting or for a plain sentence', () => {
+    expect(visibleText(car, null)).not.toContain('Time span');
+    expect(visibleText(car, { kind: 'sentence', text: 'No.' })).not.toContain('Time span');
   });
 });
