@@ -1,8 +1,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { spawn } from 'node:child_process';
+import { afterEach, expect, it, vi } from 'vitest';
 import { CLAUDE_MESSAGES, claudeFolder, createClaudeModel } from '@/agent/claude';
+
+// The real spawn, watched, so one test can check the default program without starting it.
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return { ...actual, spawn: vi.fn(actual.spawn) };
+});
 
 const env = { ...process.env };
 delete env.ANTHROPIC_API_KEY;
@@ -79,8 +87,29 @@ function isRunning(pid: number): boolean {
   }
 }
 
-it('names 60 seconds as the default limit', () => {
-  expect(CLAUDE_MESSAGES.timeout(60000)).toBe('Claude Code took longer than 60 seconds.');
+it('starts claude by default and stops it after 60 seconds', async () => {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: Object.assign(new EventEmitter(), { setEncoding: () => {} }),
+    stdin: Object.assign(new EventEmitter(), { end: () => {} }),
+    kill: vi.fn(),
+  });
+  vi.mocked(spawn).mockImplementationOnce(() => child as never);
+  vi.useFakeTimers();
+  try {
+    const settled = vi.fn();
+    const reply = createClaudeModel({ env }).complete(request);
+    reply.catch(settled);
+    expect(vi.mocked(spawn).mock.lastCall?.[0]).toBe('claude');
+    expect(vi.mocked(spawn).mock.lastCall?.[1]).toContain('sonnet');
+    await vi.advanceTimersByTimeAsync(59999);
+    expect(settled).not.toHaveBeenCalled();
+    expect(child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(reply).rejects.toThrow('Claude Code took longer than 60 seconds.');
+    expect(child.kill).toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 const noReply = (code: number) => CLAUDE_MESSAGES.noReply(code);
