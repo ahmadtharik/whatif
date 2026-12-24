@@ -4,7 +4,7 @@ import { describeQuery } from '../core/describe.ts';
 import { keyFacts, type KeyFact } from '../core/facts.ts';
 import { formatMonth } from '../core/format.ts';
 import { parseQuery } from '../core/query.ts';
-import type { ChartData, ChartRequest, Snapshot } from '../core/types.ts';
+import type { ChartData, ChartRequest, Query, Snapshot } from '../core/types.ts';
 import type { Question } from './types.ts';
 
 /**
@@ -46,9 +46,24 @@ export interface Typed {
 /** What an answer card needs from its question. A typed question has no slider. */
 export type Asked = Pick<Question, 'text' | 'toQuery'> & { slider?: Question['slider'] };
 
-/** A worked-out answer, or a plain sentence when there is none. */
+/** The total of each plan at the last month. */
+export interface Totals {
+  current: number;
+  changed: number;
+}
+
+/** A worked-out answer, with its checked query and totals, or a plain sentence when there is none. */
 export type Outcome =
-  | { kind: 'result'; reading: string; facts: KeyFact[]; chart: ChartData; figure: Figure; months: number }
+  | {
+      kind: 'result';
+      reading: string;
+      facts: KeyFact[];
+      chart: ChartData;
+      figure: Figure;
+      months: number;
+      query: Query;
+      totals: Totals;
+    }
   | { kind: 'sentence'; text: string };
 
 export const INVALID_SENTENCE = 'Sorry, that question could not be read, so there is no answer. Try another question.';
@@ -68,7 +83,13 @@ export function readAnswer(answer: Answer, snapshot: Snapshot): Outcome {
     chart,
     figure: describeChart(parsed.query.chart, chart, snapshot),
     months: parsed.query.assumptions.months,
+    query: parsed.query,
+    totals: { current: lastTotal(comparison.current.months), changed: lastTotal(comparison.changed.months) },
   };
+}
+
+function lastTotal(months: { total: number }[]): number {
+  return months[months.length - 1].total;
 }
 
 /** What a chart shows: its accessible name, and what its values are, for the tooltip. */
@@ -167,6 +188,8 @@ export function rerun(question: Asked, settings: Settings, snapshot: Snapshot): 
 /** An answer card, as the panel keeps it. */
 export interface Card {
   question: Asked;
+  /** The model's name for a typed question. Unset for a prepared one. */
+  readBy?: string;
   /** Null while the answer is being worked out. */
   outcome: Outcome | null;
   /** What the visitor set on the card's controls, once changed. */
