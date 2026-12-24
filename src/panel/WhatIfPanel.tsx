@@ -8,9 +8,11 @@ import {
   answerQuestion,
   answerTyped,
   chartTable,
+  followUp,
   rerun,
   type Ask,
   type Asked,
+  type Card,
   type Outcome,
   type Settings,
   type Typed,
@@ -29,11 +31,8 @@ interface Props {
   typed?: Typed;
 }
 
-interface Entry {
+interface Entry extends Card {
   id: number;
-  question: Asked;
-  /** Null while the answer is being worked out. */
-  outcome: Outcome | null;
 }
 
 const MAX_TEXT = 500;
@@ -42,10 +41,24 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState('');
   const [reading, setReading] = useState(false);
+  // True after `Start over`, until a question is answered: the next typed question is sent alone.
+  const [alone, setAlone] = useState(false);
   const nextId = useRef(0);
   const textId = useId();
   const noteId = useId();
+  const followId = useId();
+  const box = useRef<HTMLInputElement>(null);
   const answers = useRef<HTMLDivElement>(null);
+  const follows = useMemo(() => (alone ? null : followUp(entries, snapshot)), [alone, entries, snapshot]);
+
+  function setSettings(id: number, settings: Settings) {
+    setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, settings } : entry)));
+  }
+
+  function startOver() {
+    setAlone(true);
+    box.current?.focus();
+  }
 
   // Brings a new answer into view once it is worked out. Changing an older answer does not scroll.
   const latest = entries.at(-1);
@@ -57,19 +70,28 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
   async function choose(question: Question) {
     const id = nextId.current++;
     setEntries((list) => [...list, { id, question, outcome: null }]);
+    setAlone(false);
     const outcome = await answerQuestion(ask, question, snapshot);
     setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, outcome } : entry)));
   }
 
-  /** Sends the typed text. Only spaces are not sent. The text stays in the box if sending failed. */
+  /**
+   * Sends the typed text, with what it follows. Only spaces are not sent. The text stays in the box, and a
+   * `Start over` still applies, if sending failed.
+   */
   async function send(typed: Typed) {
     const question = text.trim();
     if (question === '' || reading) return;
     setReading(true);
-    const { question: asked, outcome, failed } = await answerTyped(typed, question, snapshot);
+    const earlier = follows?.earlier;
+    const sent = { earlier, pending: follows?.pending };
+    const { question: asked, outcome, failed, back } = await answerTyped(typed, question, snapshot, sent);
     const id = nextId.current++;
-    setEntries((list) => [...list, { id, question: asked, outcome }]);
-    if (!failed) setText('');
+    setEntries((list) => [...list, { id, question: asked, outcome, back: back === undefined ? undefined : { ask: back, earlier } }]);
+    if (!failed) {
+      setText('');
+      setAlone(false);
+    }
     setReading(false);
   }
 
@@ -89,16 +111,31 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
               void send(typed);
             }}
           >
+            {follows && (
+              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p id={followId} className="min-w-0 break-words">
+                  {follows.line}
+                </p>
+                <button
+                  type="button"
+                  onClick={startOver}
+                  className="rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+                >
+                  Start over
+                </button>
+              </div>
+            )}
             <label htmlFor={textId} className="block font-medium">
               Your question
             </label>
             <div className="mt-1 flex flex-wrap gap-2">
               <input
+                ref={box}
                 id={textId}
                 type="text"
                 value={text}
                 maxLength={MAX_TEXT}
-                aria-describedby={noteId}
+                aria-describedby={follows ? `${followId} ${noteId}` : noteId}
                 onChange={(event) => setText(event.target.value)}
                 className="min-w-0 flex-1 basis-60 rounded border border-slate-500 bg-white px-3 py-2"
               />
@@ -144,18 +181,32 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
 
       <div ref={answers} role="log" aria-live="polite" aria-label="Answers" className="space-y-6">
         {entries.map((entry) => (
-          <AnswerCard key={entry.id} entry={entry} snapshot={snapshot} />
+          <AnswerCard
+            key={entry.id}
+            entry={entry}
+            snapshot={snapshot}
+            onSettings={(settings) => setSettings(entry.id, settings)}
+          />
         ))}
       </div>
     </div>
   );
 }
 
-export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapshot }) {
+/** One answer. The panel keeps its settings, so a follow-up can use what the card shows now. */
+export function AnswerCard({
+  entry,
+  snapshot,
+  onSettings = () => {},
+}: {
+  entry: Entry;
+  snapshot: Snapshot;
+  onSettings?: (settings: Settings) => void;
+}) {
   const headingId = useId();
   const [showTable, setShowTable] = useState(false);
-  // Null until a control changes. Each card keeps its own.
-  const [settings, setSettings] = useState<Settings | null>(null);
+  // Null until a control changes.
+  const settings = entry.settings ?? null;
   const { question } = entry;
   const first = entry.outcome;
   const outcome = useMemo(
@@ -187,7 +238,7 @@ export function AnswerCard({ entry, snapshot }: { entry: Entry; snapshot: Snapsh
         </>
       )}
       {/* Still shown if a change gives no answer, so it can be changed back. */}
-      {current !== null && <Controls question={question} settings={current} onChange={setSettings} />}
+      {current !== null && <Controls question={question} settings={current} onChange={onSettings} />}
       {outcome?.kind === 'result' && (
         <>
           {/* The label says whether the table is open, so aria-expanded would announce it twice. */}

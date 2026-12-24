@@ -10,12 +10,16 @@ import {
   answerTyped,
   chartTable,
   FAILED_SENTENCE,
+  followUp,
   INVALID_SENTENCE,
+  queryAt,
   rerun,
   type Answer,
   type Ask,
+  type Card,
   type Outcome,
   type Typed,
+  type TypedRequest,
 } from '@/panel/answer';
 import { barsGoBelowZero, dollarAxis, goesBelowZero, stackEdges } from '@/panel/chartParts';
 import { formatCents, formatShortDollars } from '@/panel/format';
@@ -266,7 +270,7 @@ describe('rerun', () => {
 });
 
 describe('typed questions', () => {
-  const typed = (answer: () => Promise<Answer>): Typed => ({ modelName: 'Fake model', ask: answer });
+  const typed = (answer: (request: TypedRequest) => Promise<Answer>): Typed => ({ modelName: 'Fake model', ask: answer });
   const panel = (props: { typed?: Typed }) =>
     renderToStaticMarkup(<WhatIfPanel snapshot={sam} questions={questions} ask={prepared} {...props} />);
 
@@ -323,6 +327,59 @@ describe('typed questions', () => {
     expect(declined).toMatchObject({ outcome: { kind: 'sentence', text: 'No advice.' }, failed: false });
     const busy = await answerTyped(typed(async () => toAnswer(429, { error: 'Busy.' })), 'A car?', sam);
     expect(busy).toMatchObject({ outcome: { kind: 'sentence', text: 'Busy.' }, failed: true });
+  });
+
+  it('sends what it follows, and returns the question back', async () => {
+    const sent: TypedRequest[] = [];
+    const earlier = { question: 'Q', query: { changes: [] } };
+    const pending = { question: 'A car?', ask: 'How much?' };
+    const back = await answerTyped(
+      typed(async (request) => (sent.push(request), { kind: 'ask', text: 'When?' })),
+      '$15,000',
+      sam,
+      { earlier, pending },
+    );
+    expect(sent).toEqual([{ text: '$15,000', earlier, pending }]);
+    expect(back.back).toBe('When?');
+  });
+});
+
+describe('what a typed question follows', () => {
+  const tfsa = async () => ({ question: extraTfsa, outcome: await answerQuestion(prepared, extraTfsa, sam) });
+
+  it('is nothing without a card that has a result', () => {
+    expect(followUp([], sam)).toBeNull();
+    expect(followUp([{ question: car, outcome: { kind: 'sentence', text: 'No.' } }, { question: car, outcome: null }], sam)).toBeNull();
+  });
+
+  it('is the latest card with a result, at the settings it shows now', async () => {
+    const card: Card = await tfsa();
+    expect(followUp([card], sam)).toEqual({
+      line: `Following up on: ${extraTfsa.text}`,
+      earlier: { question: extraTfsa.text, query: queryAt(extraTfsa, { value: 500, months: 60 }) },
+    });
+    const changed = followUp([{ ...card, settings: { value: 800, months: 120 } }, { question: car, outcome: { kind: 'sentence', text: 'No.' } }], sam);
+    expect(changed?.earlier?.query).toMatchObject({
+      changes: [{ monthlyAmount: 800 }],
+      assumptions: { months: 120 },
+    });
+  });
+
+  it('skips a card whose settings give no answer', async () => {
+    const card: Card = await tfsa();
+    const broken: Card = { question: { text: 'X', toQuery: () => ({ changes: 'bad' }) }, outcome: card.outcome, settings: { value: 0, months: 60 } };
+    expect(followUp([card, broken], sam)?.earlier?.question).toBe(extraTfsa.text);
+  });
+
+  it('is the question back when the latest card is one, with the earlier answer it was sent with', async () => {
+    const card: Card = await tfsa();
+    const earlier = followUp([card], sam)?.earlier;
+    const back: Card = { question: { text: 'A car?', toQuery: () => null }, outcome: { kind: 'sentence', text: 'How much?' }, back: { ask: 'How much?', earlier } };
+    expect(followUp([card, back], sam)).toEqual({
+      line: 'Replying to: How much?',
+      earlier,
+      pending: { question: 'A car?', ask: 'How much?' },
+    });
   });
 });
 

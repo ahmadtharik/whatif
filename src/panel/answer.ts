@@ -18,9 +18,23 @@ export type Answer =
 
 export type Ask = (question: Question) => Promise<Answer>;
 
-/** What a typed question sends. Follow-ups come later. */
+/** An earlier answer that a typed question follows up: its question, and its query as the card shows it now. */
+export interface Earlier {
+  question: string;
+  query: unknown;
+}
+
+/** A question back that a typed question replies to: the first question, and what was asked about it. */
+export interface Pending {
+  question: string;
+  ask: string;
+}
+
+/** What a typed question sends. */
 export interface TypedRequest {
   text: string;
+  earlier?: Earlier;
+  pending?: Pending;
 }
 
 /** Typed questions, when a model is on. */
@@ -100,25 +114,28 @@ export async function answerQuestion(ask: Ask, question: Question, snapshot: Sna
 }
 
 /**
- * Asks a typed question. Returns the question for its card and what the card shows. `failed` is true when
- * `ask` threw or returned an error message, so the visitor's text can stay in the box. Never throws.
+ * Asks a typed question, with the earlier answer or question back it follows, if any. Returns the question for
+ * its card and what the card shows. `failed` is true when `ask` threw or returned an error message, so the
+ * visitor's text can stay in the box. `back` is the model's question, when it asked one. Never throws.
  */
 export async function answerTyped(
   typed: Typed,
   text: string,
   snapshot: Snapshot,
-): Promise<{ question: Asked; outcome: Outcome; failed: boolean }> {
+  follows: Omit<TypedRequest, 'text'> = {},
+): Promise<{ question: Asked; outcome: Outcome; failed: boolean; back?: string }> {
   let answer: Answer;
   try {
-    answer = await typed.ask({ text });
+    answer = await typed.ask({ text, ...follows });
   } catch {
     return { question: { text, toQuery: () => null }, outcome: { kind: 'sentence', text: FAILED_SENTENCE }, failed: true };
   }
   const input = answer.kind === 'query' ? answer.input : null;
   const question: Asked = { text, toQuery: () => structuredClone(input) };
   const failed = answer.kind === 'message' && answer.error === true;
+  const back = answer.kind === 'ask' ? answer.text : undefined;
   try {
-    return { question, outcome: readAnswer(answer, snapshot), failed };
+    return { question, outcome: readAnswer(answer, snapshot), failed, back };
   } catch {
     return { question, outcome: { kind: 'sentence', text: FAILED_SENTENCE }, failed: false };
   }
@@ -132,15 +149,66 @@ export interface Settings {
   months: number;
 }
 
+/** The question's raw query at these settings. May throw, as `toQuery` may. */
+export function queryAt(question: Asked, settings: Settings): unknown {
+  const input = question.toQuery(settings.value) as { assumptions?: object };
+  return { ...input, assumptions: { ...input.assumptions, months: settings.months } };
+}
+
 /** The question's query at these settings, read the same way as an answer. Never throws. */
 export function rerun(question: Asked, settings: Settings, snapshot: Snapshot): Outcome {
   try {
-    const input = question.toQuery(settings.value) as { assumptions?: object };
-    const assumptions = { ...input.assumptions, months: settings.months };
-    return readAnswer({ kind: 'query', input: { ...input, assumptions } }, snapshot);
+    return readAnswer({ kind: 'query', input: queryAt(question, settings) }, snapshot);
   } catch {
     return { kind: 'sentence', text: FAILED_SENTENCE };
   }
+}
+
+/** An answer card, as the panel keeps it. */
+export interface Card {
+  question: Asked;
+  /** Null while the answer is being worked out. */
+  outcome: Outcome | null;
+  /** What the visitor set on the card's controls, once changed. */
+  settings?: Settings;
+  /** For a question back: what was asked, and the earlier answer its question was sent with. */
+  back?: { ask: string; earlier?: Earlier };
+}
+
+/** What the next typed question follows, and the line that says so above the box. */
+export interface FollowUp {
+  line: string;
+  earlier?: Earlier;
+  pending?: Pending;
+}
+
+/** The card's query at the settings it shows now, or undefined when it shows no result. Never throws. */
+function earlierOf({ question, outcome, settings }: Card, snapshot: Snapshot): Earlier | undefined {
+  if (outcome?.kind !== 'result') return undefined;
+  if (settings && rerun(question, settings, snapshot).kind !== 'result') return undefined;
+  try {
+    const current = settings ?? { value: question.slider?.value ?? 0, months: outcome.months };
+    return { question: question.text, query: queryAt(question, current) };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What the next typed question follows: the question back, when the latest card is one, or else the latest card
+ * with a result. Null when there is neither. Never throws.
+ */
+export function followUp(cards: Card[], snapshot: Snapshot): FollowUp | null {
+  const latest = cards.at(-1);
+  if (latest?.back) {
+    const { ask, earlier } = latest.back;
+    return { line: `Replying to: ${ask}`, earlier, pending: { question: latest.question.text, ask } };
+  }
+  for (let index = cards.length - 1; index >= 0; index--) {
+    const earlier = earlierOf(cards[index], snapshot);
+    if (earlier) return { line: `Following up on: ${earlier.question}`, earlier };
+  }
+  return null;
 }
 
 /** The chart data as table rows. Amounts are as in the chart data, not rounded. */

@@ -1,4 +1,4 @@
-import { FAILED_SENTENCE, type Answer } from '@/panel/answer';
+import { FAILED_SENTENCE, type Answer, type TypedRequest } from '@/panel/answer';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -22,12 +22,15 @@ export function toAnswer(status: number, body: unknown): Answer {
   return { kind: 'message', text: FAILED_SENTENCE, error: true };
 }
 
-/** Posts a typed question. Throws only when the request itself fails, such as when the server is not reachable. */
-export async function askTyped({ text }: { text: string }): Promise<Answer> {
+/**
+ * Posts a typed question, with the earlier answer and question back it follows, if any.
+ * Throws only when the request itself fails, such as when the server is not reachable.
+ */
+export async function askTyped({ text, earlier, pending }: TypedRequest): Promise<Answer> {
   const response = await fetch('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, earlier, pending }),
   });
   const body: unknown = await response.json().catch(() => null);
   return toAnswer(response.status, body);
