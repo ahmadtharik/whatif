@@ -2,7 +2,7 @@
 
 Ask a money question in plain English and get real numbers, with a chart built for that question. Tested code does the math, never the model.
 
-**Status: M1.** The calculator can check a structured query, compare two plans and prepare the data for a chart. The one page still shows only a sample plan as a table. The chat panel and charts come next. See [HANDOFF.md](HANDOFF.md) for the full plan.
+**Status: M2.** Pick one of eight prepared questions to see a chart, key facts and a table. Change the time span or drag the slider and everything recalculates in the browser. Typed questions come next. See [HANDOFF.md](HANDOFF.md) for the full plan.
 
 ## Run it
 
@@ -26,6 +26,7 @@ npm run dev
 |---|---|
 | `src/core/` | The calculator. Plain TypeScript with no outside imports |
 | `src/snapshot/` | The data it runs on. Sam, the sample person, is made up |
+| `src/panel/` | The panel: questions, answers, charts and controls |
 | `src/agent/` | The model interface. Only a fake model so far |
 | `src/app/` | The site |
 | `e2e/` | Browser tests |

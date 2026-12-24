@@ -20,4 +20,8 @@ This computer has two saved GitHub sign-ins, and Foreman runs git where nobody c
 
 ## A leftover test server blocked Foreman's reviews (Dec 23, 2026)
 
-The builder of the first M1 ticket started the app to check its work, and the server kept running after the builder finished. It held port 4173, so five reviews in a row could not start the app. That cost about 24 minutes. The sixth got through by using another port. The server also kept Foreman from deleting that ticket's working copy. Not fixed yet: Foreman should stop anything a build or review leaves running, or give each one its own port. Until then, check that port 4173 is free before a run. Details are in `reports/001.md`.
+The builder of the first M1 ticket started the app to check its work, and the server kept running after the builder finished. It held port 4173, so five reviews in a row could not start the app. That cost about 24 minutes. The sixth got through by using another port. The server also kept Foreman from deleting that ticket's working copy. Fixed in Foreman the same day: it now stops anything a build or review leaves running. In the M2 run it did so five times and no review was blocked. Details are in `reports/001.md`.
+
+## A small follow-up fix put a ticket over the size limit (Dec 23, 2026)
+
+The M2 charts ticket passed all its test cases, then the reviewer asked for two missing tests. Adding them took the change to 611 lines, and Foreman stops anything over 600 so a person can look. The run then waited 3 hours 43 minutes for an answer. Ahmad approved the change as it was. Next time, plan tickets with room for a round of fixes, and split a ticket that builds four things at once.
