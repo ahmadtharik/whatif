@@ -155,7 +155,43 @@ describe('checkExplanation: months, advice and length', () => {
   });
 });
 
+describe('checkExplanation: edges of the patterns', () => {
+  it.each([
+    ['a month inside a word', 'Maybe the PreMay plan.', ''],
+    ['an advice word inside a word', 'Your shoulders and the Norbest fund.', ''],
+    ['a number word inside a word', 'Over seventytwo accounts.', ''],
+    ['two accounts over a line break', 'The two\n accounts grow.', ''],
+    ['a number with several commas', 'You have $1,000,000.', '1000000'],
+    ['a capital number word that is typed as digits', 'Five years on.', '5 years'],
+    ['the same form of a word typed', 'Dozens of times.', 'dozens of times'],
+    ['another form of a word typed', 'Dozens of times.', 'a dozen times'],
+    ['500 characters with spaces around them', ` ${'a'.repeat(500)} `, ''],
+  ])('accepts %s', (_, text, typed) => {
+    expect(check(text, typed)).toEqual([]);
+  });
+
+  it.each([
+    ['"half" when the typed percent only ends in 50%', 'Sending half there.', 'Split 150% TFSA'],
+    ['"two" before a word that only starts with plans', 'The two planshapes.', ''],
+    ['a capital "Half"', 'Half goes there.', ''],
+  ])('refuses %s', (_, text, typed) => {
+    expect(check(text, typed)).toHaveLength(1);
+  });
+
+  it('does not join the text on both sides of a blank', () => {
+    expect(check('It is 1{total}2.', '12')).toHaveLength(2);
+  });
+
+  it.each(['{x} and {x}.', '$99 and $99.', 'ten or ten.', 'June and June.', 'better, Better.'])('names a repeated problem once: %s', (text) => {
+    expect(check(text)).toHaveLength(1);
+  });
+});
+
 describe('fillBlanks', () => {
+  it('leaves a name that is not in the facts as it is', () => {
+    expect(fillBlanks('In {rrspFull}.', FACTS)).toBe('In {rrspFull}.');
+  });
+
   it('fills every blank, including one used twice', () => {
     expect(fillBlanks('In {tfsaFull}, {total}, {total}.', FACTS)).toBe('In November 2028, $157,126, $157,126.');
   });
@@ -240,5 +276,14 @@ describe('explainAnswer', () => {
     for (const secret of [...values, ...amounts, ...months]) {
       if (!typed.includes(secret)) expect(sent).not.toContain(secret);
     }
+  });
+});
+
+describe('explainAnswer: what counts as typed', () => {
+  it('accepts a number from the question and one from the reading', async () => {
+    const { result } = await explain(spy({ text: 'All 7 of them, over 5 years.' }), 'Add 500 to all 7?');
+    expect(result.kind).toBe('text');
+    const { attempts } = await explain(spy({ text: 'All 8 of them.' }, { text: 'Fine.' }), 'Add 500 to all 7?');
+    expect(attempts[0].errors).toHaveLength(1);
   });
 });
