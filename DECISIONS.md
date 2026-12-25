@@ -89,3 +89,7 @@ It was shown only when the two plans differed. "When do I reach my emergency tar
 ## Explanations have blanks that code fills in (Dec 24, 2026)
 
 In M4 the model writes a sentence such as "its room runs out in {tfsaFull}", and code puts in the month. The other option was to send the results and check that every number in the text appears in them. That check would accept a real amount used for the wrong thing, and it would mean sending the plan's amounts. In a trial of ten questions, twice each, both ways read about equally well. Neither way can catch a wrong reason with no number in it.
+
+## Code states causes that Claude would guess at (Dec 25, 2026)
+
+When an explanation gives a wrong reason, the fix is to have the calculator work out the missing fact and say it in words, such as "the TFSA and RRSP are the same in both plans". The other option was to add more rules to the instructions. That was not enough on its own: the instructions already said that money leaving cash loses no growth, and Claude still got it wrong.

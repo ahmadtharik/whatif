@@ -31,7 +31,7 @@ A new function in `src/core/`, `explanationFacts(snapshot, query, comparison)`, 
 - `difference`, whose value includes the direction, such as "$2,127 more than the current plan" or "the same as the current plan"
 - for each plan: the month each account runs out of room, the month cash goes below zero, and the month the emergency target is reached
 
-`means` says in words what the fact is and how the plans compare, such as "earlier than in the current plan" or "does not happen in the changed plan". It never holds an amount or a month. A fact that does not apply is left out, so it cannot be used. Facts that are a month come last, earliest first, so the model can tell what came before what without seeing a date. The emergency target fact also says so when no account is out of room before it. When nothing changes, there are no facts about a second plan.
+`means` says in words what the fact is and how the plans compare, such as "earlier than in the current plan" or "does not happen in the changed plan". It never holds an amount or a month. A fact that does not apply is left out, so it cannot be used. Facts that are a month come last, earliest first, so the model can tell what came before what without seeing a date. The emergency target fact also says whether an account is out of room before it, because money that does not fit then helps fill cash. `difference` says so when the accounts are the same in both plans and only cash differs. It is rounded the same way as in the key facts. When nothing changes, there are no facts about a second plan.
 
 ### Writing the explanation
 

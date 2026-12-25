@@ -41,3 +41,15 @@ Asked about rent going from $1,400 to $1,650, Claude sometimes sets all spending
 ## Browser tests could block each other (Dec 24, 2026)
 
 The server reads one typed question at a time. The browser tests ran side by side against one server, so two of them could ask at the same moment and one got "Another question is being read". It happened once in the runs after M3, and could have failed a pull request at random. The tests that send a typed question now take turns. The others still run side by side.
+
+## A review went round in circles over missing tests (Dec 25, 2026)
+
+An M4 ticket asked for a test behind every rule that checks Claude's text. The code was right from the start, but three reviews in a row each found different untested details, and Foreman stopped at its limit of three. Fixed by breaking the code on purpose in 37 ways and adding a test for each break that went unnoticed. Next time, list the edge cases in the ticket.
+
+## An explanation and a key fact could be a dollar apart (Dec 25, 2026)
+
+The ticket said to work out the difference from rounded totals. The key facts round the exact difference. In about a quarter of the plans compared, the two amounts on the same card differed by $1. The reviewer checked against the ticket, so it passed. Found by comparing with a separate version after the run. Both now round the same way.
+
+## Claude gave wrong reasons with the right numbers (Dec 25, 2026)
+
+Some explanations said a one-off cost lost growth, or left out the money from full accounts when saying how cash recovered. Every number was right, so no check could refuse them. Found by reading the explanations. Code now states both facts, so Claude does not have to guess. Others may remain.

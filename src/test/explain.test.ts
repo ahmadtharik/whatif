@@ -18,7 +18,7 @@ type Firsts = Partial<Pick<ProjectionResult, 'firstMonthCashBelowZero' | 'emerge
 function plan(total: number, cash: number, firsts: Firsts = {}): ProjectionResult {
   const last: MonthResult = {
     month: 60,
-    balances: { TFSA: 0, RRSP: 0 },
+    balances: { TFSA: total - cash, RRSP: 0 },
     cash,
     total,
     contributions: { TFSA: 0, RRSP: 0 },
@@ -129,7 +129,7 @@ describe('explanationFacts', () => {
     expect(f.tfsaFull.means).toBe('the month the TFSA runs out of room, in the changed plan; earlier than in the current plan');
     expect(f.rrspFull.means).toBe('the month the RRSP runs out of room, in the changed plan; later than in the current plan');
     expect(f.targetReached.means).toBe(
-      'the month cash reaches the emergency target, in the changed plan; it does not happen in the current plan',
+      'the month cash reaches the emergency target, in the changed plan; it does not happen in the current plan; an account is out of room before then, so money that did not fit there also went into cash',
     );
     expect(f.tfsaFullCurrent.means).toBe('the month the TFSA runs out of room, in the current plan');
     expect(f.rrspFullCurrent.means).toBe('the month the RRSP runs out of room, in the current plan');
@@ -160,13 +160,28 @@ describe('explanationFacts', () => {
     ]);
   });
 
+  it('says all of the difference is cash only when both accounts are the same every month', () => {
+    const means = (changes: object[]) => {
+      const parsed = parseQuery({ changes, chart: { type: 'bars' } }, sam);
+      if (!parsed.ok) throw new Error('bad test query');
+      return byName(explanationFacts(sam, parsed.query, compare(sam, parsed.query))).difference.means;
+    };
+    const say = '; the TFSA and RRSP are the same in both plans, so all of the difference is cash and no growth is gained or lost';
+    expect(means([{ kind: 'oneOff', direction: 'cost', amount: 15000, month: 12 }])).toBe(`how the changed plan's total at the end compares: it is lower${say}`);
+    expect(means([{ kind: 'oneOff', direction: 'income', amount: 9000, month: 1 }])).toBe(`how the changed plan's total at the end compares: it is higher${say}`);
+    expect(means([{ kind: 'extraContribution', account: 'TFSA', monthlyAmount: 200, from: 30 }])).not.toContain('all of the difference');
+    expect(means([{ kind: 'oneOff', direction: 'cost', amount: 0.4, month: 12 }])).toMatch(/it is the same$/);
+    expect(means([{ kind: 'extraContribution', account: 'RRSP', monthlyAmount: 100, from: 1 }])).not.toContain('all of the difference');
+  });
+
   it('says no account is out of room before the target only when that is true', () => {
     const say = '; no account is out of room before then';
     const means = (firsts: Firsts) => byName(facts(plan(0, 0), plan(0, 0, firsts))).targetReached.means;
     expect(means({ emergencyTargetMonth: 5 })).toMatch(new RegExp(`${say}$`));
     expect(means({ emergencyTargetMonth: 5, TFSA: 5, RRSP: 9 })).toMatch(new RegExp(`${say}$`));
-    expect(means({ emergencyTargetMonth: 5, RRSP: 4 })).not.toContain(say);
-    expect(means({ emergencyTargetMonth: 5, TFSA: 2 })).not.toContain(say);
+    const full = '; an account is out of room before then, so money that did not fit there also went into cash';
+    expect(means({ emergencyTargetMonth: 5, RRSP: 4 })).toMatch(new RegExp(`current plan${full}$`));
+    expect(means({ emergencyTargetMonth: 5, TFSA: 2 })).toMatch(new RegExp(`current plan${full}$`));
   });
 
   it('never puts a digit or a month name in means, and changes no argument', () => {
