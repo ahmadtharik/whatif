@@ -18,10 +18,10 @@ const EVENTS: { name: MonthEvent; means: string; month: (plan: ProjectionResult)
   { name: 'targetReached', means: 'the month cash reaches the emergency target', month: (p) => p.emergencyTargetMonth },
 ];
 
-/** `higher`, `lower` or `same`, from two amounts rounded to whole dollars. */
-function direction(before: number, after: number): 'higher' | 'lower' | 'same' {
-  const gap = Math.round(after) - Math.round(before);
-  return gap > 0 ? 'higher' : gap < 0 ? 'lower' : 'same';
+/** `higher`, `lower` or `same`, from a difference rounded to whole dollars. */
+function direction(difference: number): 'higher' | 'lower' | 'same' {
+  if (Math.round(Math.abs(difference)) === 0) return 'same';
+  return difference > 0 ? 'higher' : 'lower';
 }
 
 /**
@@ -43,19 +43,20 @@ export function explanationFacts(snapshot: Snapshot, query: Query, comparison: C
     add('returnCurrent', `${RETURN}, in the current plan`, formatPercent(current.assumptions.annualReturn));
   }
 
-  const before = current.months[current.months.length - 1];
   const after = changed.months[changed.months.length - 1];
   add('total', `the total at the end${inChanged}`, formatDollars(Math.round(after.total)));
   if (twoPlans) {
-    const gap = Math.round(after.total) - Math.round(before.total);
-    const way = direction(before.total, after.total);
+    // Rounded once, as in `keyFacts`, so the two never show amounts a dollar apart.
+    const { total } = comparison.difference;
+    const way = direction(total);
+    const amount = formatDollars(Math.round(Math.abs(total)));
     add(
       'difference',
       `how the changed plan's total at the end compares: it is ${way === 'same' ? 'the same' : way}`,
-      gap === 0 ? 'the same as the current plan' : `${formatDollars(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than the current plan`,
+      way === 'same' ? 'the same as the current plan' : `${amount} ${way === 'higher' ? 'more' : 'less'} than the current plan`,
     );
   }
-  const cashWay = direction(before.cash, after.cash);
+  const cashWay = direction(comparison.difference.cash);
   const cashCompared = cashWay === 'same' ? 'the same as in the current plan' : `${cashWay} than in the current plan`;
   add('cashEnd', twoPlans ? `cash at the end${inChanged}; ${cashCompared}` : 'cash at the end', formatDollars(Math.round(after.cash)));
 
