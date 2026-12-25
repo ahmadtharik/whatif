@@ -17,6 +17,7 @@ The model does not write the calculator's query directly. That would make it tur
 | "$500 a month" | `500` | `500` |
 | "$6,000 a year" | `{ perYear: 6000 }` | `500` |
 | "a 5% raise" | `{ percent: 5 }` | `{ percent: 0.05 }` |
+| "rent goes from $1,400 to $1,650" | `{ difference: { was: 1400, now: 1650 } }` | `{ by: 250 }` |
 | "4 days a week instead of 5" | `{ ratio: [4, 5] }` | `{ percent: -0.2 }` |
 | "60% TFSA, 40% RRSP" | `{ TFSA: 60, RRSP: 40, CASH: 0 }` | fractions |
 | "at 4%" | `returnPercent: 4` | `annualReturn: 0.04` |
@@ -43,7 +44,7 @@ A one-time event with no date happens next month. A change with no start date st
 | `decline` | It wants advice, is not about money, or needs something v1 leaves out | One of three sentences written in code |
 | `failed` | The model gave nothing usable, or took too long | One sentence written in code |
 
-- The model sees the text, the start month, and the earlier question with its draft. It gets no amount from the snapshot.
+- The model sees the text, the start month, and the earlier question with its draft. It gets no amount from the snapshot. It is told that the calculator already has income, spending, savings, room and an emergency target, so it does not ask for them.
 - If the draft does not convert or `parseQuery` finds errors, the model gets one more try with the error messages. After a second failure the result is `failed`.
 - A question from the model is shown only if it is at most 200 characters, and every number in it also appears in what the visitor typed. Otherwise a general sentence asks them to add an amount, an account or a date.
 - When the visitor answers a question from the model ("$15,000, next January"), the first question and the reply are read together.

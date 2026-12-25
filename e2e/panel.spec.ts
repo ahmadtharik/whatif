@@ -90,6 +90,7 @@ const EXACT = [
       'Total after 5 years: $146,641, $8,358 less than the current plan.',
       'TFSA runs out of room in December 2031.',
       'RRSP runs out of room in June 2030.',
+      'Emergency target reached in September 2028.',
     ],
   },
 ];

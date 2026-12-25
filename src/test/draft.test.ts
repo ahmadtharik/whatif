@@ -41,6 +41,13 @@ describe('draftToQuery: conversions', () => {
     expect(one({ kind: 'expenses', amount: { ratio: [6, 4] } })).toMatchObject({ amount: { percent: 0.5 } });
   });
 
+  it('works out the change from an old and a new amount', () => {
+    expect(one({ kind: 'expenses', amount: { difference: { was: 1400, now: 1650 } } })).toMatchObject({ amount: { by: 250 } });
+    expect(one({ kind: 'expenses', amount: { difference: { was: 450, now: 300 } } })).toMatchObject({ amount: { by: -150 } });
+    expect(income({ difference: { was: { perYear: 60000 }, now: { perYear: 66000 } } })).toMatchObject({ amount: { by: 500 } });
+    expect(income({ difference: { was: 5000, now: { perYear: 66000 } } })).toMatchObject({ amount: { by: 500 } });
+  });
+
   it('turns a split in percents into fractions named allocation', () => {
     expect(one({ kind: 'split', percent: { TFSA: 60, RRSP: 30, CASH: 10 }, from: '2027-03' })).toEqual({
       kind: 'split',
@@ -155,6 +162,15 @@ describe('draftToQuery: errors', () => {
     expect(income({ ratio: [4, 0] })).toEqual(['changes[0].amount.ratio']);
     expect(income({ ratio: [4] })).toEqual(['changes[0].amount.ratio']);
     expect(income({ ratio: ['4', 5] })).toEqual(['changes[0].amount.ratio']);
+    expect(income({ difference: 250 })).toEqual(['changes[0].amount.difference']);
+    expect(income({ difference: { now: 1650 } })).toEqual(['changes[0].amount.difference.was']);
+    expect(income({ difference: { was: 1400 } })).toEqual(['changes[0].amount.difference.now']);
+    expect(income({ difference: { was: '1400', now: { perYear: 'x' } } })).toEqual([
+      'changes[0].amount.difference.was',
+      'changes[0].amount.difference.now.perYear',
+    ]);
+    expect(income({ difference: { was: 1, now: 2, by: 1 } })).toEqual(['changes[0].amount.difference.by']);
+    expect(income({ to: 1650, difference: { was: 1400, now: 1650 } })).toEqual(['changes[0].amount']);
     expect(income({ percent: '5' })).toEqual(['changes[0].amount.percent']);
     expect(income({ by: Number.NaN })).toEqual(['changes[0].amount.by']);
     expect(income({ to: { perYear: '1' } })).toEqual(['changes[0].amount.to.perYear']);

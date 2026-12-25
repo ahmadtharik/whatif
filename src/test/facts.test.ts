@@ -35,6 +35,8 @@ function comparison(current: ProjectionResult, changed: ProjectionResult): Compa
 }
 
 const texts = (c: Comparison) => keyFacts(sam, c).map((f) => f.text);
+/** The last fact when neither plan reaches the emergency target. */
+const NOT_REACHED = 'Emergency target not reached within this period.';
 
 describe('keyFacts: total', () => {
   it('names the difference, more or less, in whole dollars', () => {
@@ -47,25 +49,26 @@ describe('keyFacts: total', () => {
   });
 
   it('leaves out a difference under half a dollar', () => {
-    expect(texts(comparison(plan(1000), plan(1000.49)))).toEqual(['Total after 5 years: $1,000.']);
-    expect(texts(comparison(plan(1000), plan(999.51)))).toEqual(['Total after 5 years: $1,000.']);
+    expect(texts(comparison(plan(1000), plan(1000.49)))[0]).toBe('Total after 5 years: $1,000.');
+    expect(texts(comparison(plan(1000), plan(999.51)))[0]).toBe('Total after 5 years: $1,000.');
   });
 
   it('uses the period of the comparison', () => {
-    expect(texts(comparison(plan(5, {}, 12), plan(5, {}, 12)))).toEqual(['Total after 1 year: $5.']);
-    expect(texts(comparison(plan(5, {}, 18), plan(5, {}, 18)))).toEqual(['Total after 18 months: $5.']);
+    expect(texts(comparison(plan(5, {}, 12), plan(5, {}, 12)))[0]).toBe('Total after 1 year: $5.');
+    expect(texts(comparison(plan(5, {}, 18), plan(5, {}, 18)))[0]).toBe('Total after 18 months: $5.');
   });
 });
 
 describe('keyFacts: room', () => {
   it('is absent when neither plan runs out', () => {
-    expect(texts(comparison(plan(0), plan(0)))).toHaveLength(1);
+    expect(texts(comparison(plan(0), plan(0)))).toEqual(['Total after 5 years: $0.', NOT_REACHED]);
   });
 
   it('names the month alone when both plans agree', () => {
     expect(texts(comparison(plan(0, { TFSA: 1 }), plan(0, { TFSA: 1 })))).toEqual([
       'Total after 5 years: $0.',
       'TFSA runs out of room in February 2027.',
+      NOT_REACHED,
     ]);
   });
 
@@ -85,6 +88,7 @@ describe('keyFacts: room', () => {
     expect(texts(comparison(plan(0, { TFSA: 1, RRSP: 1 }), plan(0, { TFSA: 1, RRSP: 1 }))).slice(1)).toEqual([
       'TFSA runs out of room in February 2027.',
       'RRSP runs out of room in February 2027.',
+      NOT_REACHED,
     ]);
   });
 });
@@ -93,13 +97,16 @@ describe('keyFacts: cash below zero', () => {
   it('is a warning when the changed plan goes below zero, and absent otherwise', () => {
     const facts = keyFacts(sam, comparison(plan(0), plan(0, { firstMonthCashBelowZero: 12 })));
     expect(facts[1]).toEqual({ text: 'Cash goes below zero in January 2028.', warning: true });
-    expect(texts(comparison(plan(0, { firstMonthCashBelowZero: 12 }), plan(0)))).toHaveLength(1);
+    expect(texts(comparison(plan(0, { firstMonthCashBelowZero: 12 }), plan(0)))).toEqual(['Total after 5 years: $0.', NOT_REACHED]);
   });
 });
 
 describe('keyFacts: emergency target', () => {
-  it('is absent when the plans agree', () => {
-    expect(texts(comparison(plan(0, { emergencyTargetMonth: 5 }), plan(0, { emergencyTargetMonth: 5 })))).toHaveLength(1);
+  it('names the month alone when the plans agree, and says when neither reaches it', () => {
+    expect(texts(comparison(plan(0, { emergencyTargetMonth: 5 }), plan(0, { emergencyTargetMonth: 5 })))[1]).toBe(
+      'Emergency target reached in June 2027.',
+    );
+    expect(texts(comparison(plan(0), plan(0)))[1]).toBe(NOT_REACHED);
   });
 
   it('names both months when the plans differ', () => {
