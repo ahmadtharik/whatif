@@ -31,7 +31,7 @@ A new function in `src/core/`, `explanationFacts(snapshot, query, comparison)`, 
 - `difference`, whose value includes the direction, such as "$2,127 more than the current plan" or "the same as the current plan"
 - for each plan: the month each account runs out of room, the month cash goes below zero, and the month the emergency target is reached
 
-`means` says in words what the fact is and how the plans compare, such as "earlier than in the current plan" or "does not happen in the changed plan". It never holds an amount or a month. A fact that does not apply is left out, so it cannot be used. When nothing changes, there are no facts about a second plan.
+`means` says in words what the fact is and how the plans compare, such as "earlier than in the current plan" or "does not happen in the changed plan". It never holds an amount or a month. A fact that does not apply is left out, so it cannot be used. Facts that are a month come last, earliest first, so the model can tell what came before what without seeing a date. The emergency target fact also says so when no account is out of room before it. When nothing changes, there are no facts about a second plan.
 
 ### Writing the explanation
 
@@ -41,7 +41,8 @@ A new function in `src/core/`, `explanationFacts(snapshot, query, comparison)`, 
 - The instructions hold the calculator's rules in plain words, so the reason can be right: cash earns nothing, extra contributions are paid from cash, money that does not fit stays in cash, and so on.
 - The reply is checked before anything is filled in. It is refused if it has:
   - a blank that is not in the list, or a stray brace
-  - a number, in digits or in words, that is not in the question or the reading. "Half" is allowed when the reading says 50%
+  - a number, in digits or in words, that is not in the question or the reading. "Half" is allowed when the reading says 50%, and so are "two accounts" and "two plans"
+  - the name of a month that is not in the question or the reading
   - advice words, such as "should", "recommend", "better" or "worse"
   - no text, or more than 500 characters
 - A refused reply gets one more try with the reasons. After a second refusal, a timeout or an error, the result is `none`.
@@ -110,4 +111,6 @@ Ten questions on Dec 24, 2026, twice each, with Sonnet.
 | Blanks, first wording | 18 of 20 | As good to read, also long |
 | Blanks, asked only for the cause | 18 of 20 | Short and to the point. Both refusals were for "half" in a 50/50 split, which this spec allows |
 
-Each took about 2 to 4 seconds, a few up to 9. This is one short trial, not a measure of accuracy.
+Each took about 2 to 4 seconds, a few up to 9.
+
+After approval, the final instructions were tried 96 times in four rounds, and every reply was read. Four gave a wrong reason. Three of those said an account filling up later helped cash reach the emergency target earlier. The months are now listed in order, and the target fact says when no account is out of room before it. The last round, 34 tries with those changes, had no wrong reason that the reader could find. Three replies were refused for "two accounts", which is now allowed. These are short trials, not a measure of accuracy.
