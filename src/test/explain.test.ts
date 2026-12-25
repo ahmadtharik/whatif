@@ -78,6 +78,17 @@ describe('explanationFacts', () => {
     });
   });
 
+  it('gives two plans when only the TFSA room or the length differs', () => {
+    const base = plan(1000, 0, { TFSA: 5 });
+    for (const other of [{ yearlyTfsaRoom: 10000 }, { months: 120 }]) {
+      const changed = plan(1000, 0, { TFSA: 7 });
+      changed.assumptions = { ...changed.assumptions, ...other };
+      const f = facts(base, changed, NO_CHANGE);
+      expect(names(f)).toEqual(['return', 'total', 'difference', 'cashEnd', 'tfsaFullCurrent', 'tfsaFull']);
+      expect(byName(f).tfsaFull.means).toMatch(/, in the changed plan; later than in the current plan$/);
+    }
+  });
+
   it('leaves out the second plan when nothing changes', () => {
     const same = plan(1000, 200, { TFSA: 5, emergencyTargetMonth: 3 });
     const f = facts(same, same, NO_CHANGE);
