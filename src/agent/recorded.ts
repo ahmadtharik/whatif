@@ -63,3 +63,18 @@ export const recordedReplies: Record<string, RecordedReply> = {
   'Write me a poem about cats': { reply: 'decline', decline: 'not-money' },
   'How much tax would I save with an RRSP?': { reply: 'decline', decline: 'not-supported' },
 };
+
+/**
+ * The fake model's explanations, keyed by the typed question, as `{ text }` replies with blanks. The rent one
+ * gives advice and a made-up amount, so it is refused twice and its result is `none`.
+ */
+export const recordedExplanations: Record<string, RecordedReply> = {
+  'What if I put an extra $500 a month into my TFSA?': {
+    text: 'The extra $500 a month is paid from cash and grows at {return} a year in the TFSA. Its room runs out in {tfsaFull} instead of {tfsaFullCurrent}.',
+  },
+  'And at 4%?': { text: 'The TFSA and RRSP grow at {return} a year, so you end with {difference}.' },
+  'What if I buy a $15,000 car next January?': {
+    text: 'The car is paid from cash, which goes below zero in {cashBelowZero}, so you end with {difference}.',
+  },
+  'What if my rent goes from $1,400 to $1,650?': { text: 'You should expect $99.' },
+};

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ModelAdapter } from '@/agent/model';
+import { createLog } from '@/app/log';
 import { handleAsk } from '@/server/ask';
 import { appendLog } from '@/server/log';
 import { sam } from '@/snapshot/sam';
@@ -23,6 +24,32 @@ it('appends one JSON line per entry, each with a time, in a folder it creates', 
   const lines = fs.readFileSync(file, 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line));
   expect(lines.map((line) => line.question)).toEqual(['a', 'b']);
   for (const line of lines) expect(Number.isNaN(Date.parse(line.time))).toBe(false);
+});
+
+it('createLog prints what a failing model said, then appends the entry', async () => {
+  const file = path.join(folder, 'model.jsonl');
+  const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await createLog(file)({
+      kind: 'explanation',
+      model: 'Test model',
+      question: 'a',
+      result: 'none',
+      attempts: [{ reply: { text: '$99' }, errors: ['Take out "$99".'] }, { reply: undefined, errors: ['down'] }],
+    });
+    expect(printed.mock.calls).toEqual([['[whatif] Test model: down']]);
+  } finally {
+    printed.mockRestore();
+  }
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ kind: 'explanation', result: 'none' });
+});
+
+it('both routes use the one log from src/app/log.ts', () => {
+  for (const route of ['ask', 'explain']) {
+    const source = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'app', 'api', route, 'route.ts'), 'utf8');
+    expect(source).toContain("import { log } from '../../log';");
+    expect(source).not.toMatch(/function log|appendLog/);
+  }
 });
 
 it('rejects when it cannot write, and handleAsk still sends the same answer', async () => {

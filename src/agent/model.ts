@@ -16,16 +16,25 @@ export type RecordedReply = unknown | ((prompt: Record<string, unknown>) => unkn
 
 /**
  * Replays recorded replies, so tests, CI and `start:test` never call a real model.
- * The prompt is JSON, and replies are looked up by its `question`. Throws when nothing is recorded.
+ * The prompt is JSON, and replies are looked up by its `question`. A prompt with `facts` asks for an
+ * explanation, which has the same question as its reading, so it is looked up in `explanations` instead.
+ * Throws when nothing is recorded.
  */
-export function createFakeModel(replies: Record<string, RecordedReply> = {}): ModelAdapter {
+export function createFakeModel(
+  replies: Record<string, RecordedReply> = {},
+  explanations: Record<string, RecordedReply> = {},
+): ModelAdapter {
   return {
     name: 'Fake model',
     async complete({ prompt }) {
       const parsed = JSON.parse(prompt) as Record<string, unknown>;
       const question = String(parsed.question);
-      if (!Object.hasOwn(replies, question)) throw new Error(`No recorded reply for: ${question}`);
-      const reply = replies[question];
+      const isExplanation = Object.hasOwn(parsed, 'facts');
+      const recorded = isExplanation ? explanations : replies;
+      if (!Object.hasOwn(recorded, question)) {
+        throw new Error(`No recorded ${isExplanation ? 'explanation' : 'reply'} for: ${question}`);
+      }
+      const reply = recorded[question];
       return structuredClone(typeof reply === 'function' ? reply(parsed) : reply);
     },
   };
