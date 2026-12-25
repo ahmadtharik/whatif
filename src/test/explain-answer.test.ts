@@ -74,7 +74,19 @@ describe('checkExplanation: numbers', () => {
     expect(check('You get thousands.')).toHaveLength(1);
   });
 
-  it.each(['half', 'third', 'quarter', 'dozen', 'double', 'twice', 'triple', 'doubled'])('refuses "%s"', (word) => {
+  it.each([
+    ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9],
+    ['ten', 10], ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14], ['fifteen', 15],
+    ['sixteen', 16], ['seventeen', 17], ['eighteen', 18], ['nineteen', 19], ['twenty', 20], ['thirty', 30],
+    ['forty', 40], ['fifty', 50], ['sixty', 60], ['seventy', 70], ['eighty', 80], ['ninety', 90],
+    ['hundred', 100], ['thousand', 1000], ['million', 1_000_000],
+  ])('refuses "%s" unless %d is typed', (word, value) => {
+    expect(check(`Over ${word} years.`)).toHaveLength(1);
+    expect(check(`Over ${word} years.`, `for ${value} years`)).toEqual([]);
+    expect(check(`Over ${word} years.`, `for ${value + 1} years`)).toHaveLength(1);
+  });
+
+  it.each(['half', 'halves', 'third', 'quarter', 'dozen', 'double', 'twice', 'triple', 'doubled'])('refuses "%s"', (word) => {
     expect(check(`It is ${word} as much.`)).toHaveLength(1);
   });
 
@@ -89,6 +101,9 @@ describe('checkExplanation: numbers', () => {
 
   it('allows "half" only when the typed text says 50%', () => {
     expect(check('Sending half there.', 'Split 50% TFSA / 50% RRSP')).toEqual([]);
+    expect(check('Sending half there.', 'Split 50.0% TFSA')).toEqual([]);
+    expect(check('Sending half there.', 'Split 50 % TFSA')).toEqual([]);
+    expect(check('In two halves.', 'two ways, 50% each')).toEqual([]);
     expect(check('Sending half there.', 'Split 60% TFSA')).toHaveLength(1);
     expect(check('Sending half there.', 'Spend $50 less')).toHaveLength(1);
   });
@@ -100,8 +115,12 @@ describe('checkExplanation: numbers', () => {
 });
 
 describe('checkExplanation: months, advice and length', () => {
-  it('refuses a month name that is not typed', () => {
-    expect(check('It fills in November.')).toHaveLength(1);
+  it.each([
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ])('refuses the month "%s" when it is not typed', (month) => {
+    expect(check(`It fills in ${month}.`)).toHaveLength(1);
+    expect(check(`It fills in ${month}.`, `in ${month.toLowerCase()}`)).toEqual([]);
   });
 
   it('counts a month only with a capital, and matches the typed text in any case', () => {
@@ -109,7 +128,10 @@ describe('checkExplanation: months, advice and length', () => {
     expect(check('Less from March.', 'rent goes up in march')).toEqual([]);
   });
 
-  it.each(['should', 'recommend', 'suggest', 'advise', 'better', 'worse', 'best', 'worst'])('refuses the advice word "%s"', (word) => {
+  it.each([
+    'should', 'recommend', 'suggest', 'advise', 'better', 'worse', 'best', 'worst',
+    'recommended', 'suggests', 'advisable',
+  ])('refuses the advice word "%s"', (word) => {
     expect(check(`It is the ${word} plan.`)).toHaveLength(1);
   });
 
