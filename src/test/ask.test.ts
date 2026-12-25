@@ -166,7 +166,7 @@ describe('handleAsk: answer and log', () => {
     const response = await ask({ text: ' add 500 ' }, { use: model(bad, good), log: (entry) => void logs.push(entry) });
     expect((await response.json()).result.kind).toBe('query');
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ model: 'Test model', question: 'add 500', result: 'query' });
+    expect(logs[0]).toMatchObject({ kind: 'question', model: 'Test model', question: 'add 500', result: 'query' });
     expect(logs[0].attempts).toHaveLength(2);
     expect(logs[0].attempts[0].reply).toEqual(bad);
     expect(logs[0].attempts[0].errors.length).toBeGreaterThan(0);
@@ -177,7 +177,7 @@ describe('handleAsk: answer and log', () => {
     const logs: LogEntry[] = [];
     const response = await ask({ text: 'a' }, { use: model(), log: (entry) => void logs.push(entry) });
     expect(await response.json()).toEqual({ result: { kind: 'failed', text: SENTENCES.failed }, model: 'Test model' });
-    expect(logs).toEqual([{ model: 'Test model', question: 'a', result: 'failed', attempts: [{ reply: undefined, errors: ['down'] }] }]);
+    expect(logs).toEqual([{ kind: 'question', model: 'Test model', question: 'a', result: 'failed', attempts: [{ reply: undefined, errors: ['down'] }] }]);
   });
 
   it('gives the same answer when the log fails', async () => {

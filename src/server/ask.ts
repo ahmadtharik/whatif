@@ -1,15 +1,10 @@
 import type { ModelAdapter } from '../agent/model.ts';
-import { readQuestion, type Attempt, type ReadInput, type ReadResult } from '../agent/read.ts';
+import { readQuestion, type Attempt, type ReadInput } from '../agent/read.ts';
 import { parseQuery } from '../core/query.ts';
 import type { Snapshot } from '../core/types.ts';
+import { checkText, isObject, readRequest, refuse, reply, writeLog, type LogEntry } from './request.ts';
 
-/** One line of the log: a question whose result was `failed`, or that needed a second try. */
-export interface LogEntry {
-  model: string;
-  question: string;
-  result: ReadResult['kind'];
-  attempts: { reply: unknown; errors: string[] }[];
-}
+export type { LogEntry } from './request.ts';
 
 export interface AskOptions {
   /** `null` when no model is set, as in the public demo. */
@@ -29,35 +24,8 @@ export const ASK_ERRORS = {
   busy: 'Another question is being read. Try again in a moment.',
 } as const;
 
-const MAX_TEXT = 500;
-const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
-
-/** True while a question is being read. Only one is read at a time. */
+/** True while a question is being read. Only one is read at a time, apart from explanations. */
 let busy = false;
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** The trimmed text, or `undefined` when it is not a string of 1 to 500 characters after trimming. */
-function checkText(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const text = value.trim();
-  return text.length >= 1 && text.length <= MAX_TEXT ? text : undefined;
-}
-
-const reply = (status: number, body: object) => Response.json(body, { status });
-const refuse = (status: number, error: string) => reply(status, { error });
-
-/** True when the request comes from the WhatIf page on `localhost` or `127.0.0.1`. */
-function isLocal(request: Request): boolean {
-  const host = request.headers.get('host') ?? '';
-  return LOCAL_HOST.test(host) && request.headers.get('origin') === `http://${host}`;
-}
-
-function isJson(request: Request): boolean {
-  const type = request.headers.get('content-type') ?? '';
-  return type.split(';')[0].trim().toLowerCase() === 'application/json';
-}
 
 /** Checks the body. Returns what `readQuestion` needs, or the sentence for a 400. */
 function checkBody(body: unknown, snapshot: Snapshot): Omit<ReadInput, 'snapshot' | 'model'> | string {
@@ -94,16 +62,10 @@ const toLog = (attempts: Attempt[]): LogEntry['attempts'] =>
  * the body is valid (400), and no other question is being read (429). Then reads the question.
  * A failed result, or one that needed a second try, goes to `log`. A failing log never changes the answer.
  */
-export async function handleAsk(request: Request, { model, snapshot, log }: AskOptions): Promise<Response> {
-  if (model === null) return refuse(404, ASK_ERRORS.noModel);
-  if (!isLocal(request)) return refuse(403, ASK_ERRORS.forbidden);
-  if (!isJson(request)) return refuse(415, ASK_ERRORS.contentType);
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return refuse(400, ASK_ERRORS.notJson);
-  }
+export async function handleAsk(request: Request, { model: maybeModel, snapshot, log }: AskOptions): Promise<Response> {
+  const read = await readRequest(request, maybeModel, ASK_ERRORS);
+  if (read instanceof Response) return read;
+  const { model, body } = read;
   const input = checkBody(body, snapshot);
   if (typeof input === 'string') return refuse(400, input);
   if (busy) return refuse(429, ASK_ERRORS.busy);
@@ -111,11 +73,8 @@ export async function handleAsk(request: Request, { model, snapshot, log }: AskO
   try {
     const { result, attempts } = await readQuestion({ ...input, snapshot, model });
     if (result.kind === 'failed' || attempts.length > 1) {
-      try {
-        await log({ model: model.name, question: input.text, result: result.kind, attempts: toLog(attempts) });
-      } catch {
-        // The log is only for improving the prompt. The visitor still gets the answer.
-      }
+      const entry: LogEntry = { kind: 'question', model: model.name, question: input.text, result: result.kind, attempts: toLog(attempts) };
+      await writeLog(log, entry);
     }
     return reply(200, { result, model: model.name });
   } finally {
