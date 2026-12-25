@@ -2,7 +2,7 @@
 
 Ask a money question in plain English and get real numbers, with a chart built for that question. Tested code does the math, never the model.
 
-**Status: M3.** Type a question in plain English, or pick one of eight prepared ones, to see a chart, key facts and a table. Follow up with something like "And at 4%?", and open `How this was worked out` to see the query and totals behind an answer. Typed questions need Claude Code on your own computer (`npm run dev:claude`). With it, the site can also write explanations of why an answer comes out as it does (`POST /api/explain`), with every number filled in by the calculator. The page does not show them yet. Without it, the prepared questions still work. See [HANDOFF.md](HANDOFF.md) for the full plan.
+**Status: M3.** Type a question in plain English, or pick one of eight prepared ones, to see a chart, key facts and a table. Follow up with something like "And at 4%?", and open `How this was worked out` to see the query and totals behind an answer. Typed questions need Claude Code on your own computer (`npm run dev:claude`). With it, the site also explains why an answer comes out as it does, with every number filled in by the calculator. A typed answer is explained at once, and any other answer has an `Explain` button. `How this was worked out` shows the explanation as the model wrote it, with its blanks. Without it, the prepared questions still work. See [HANDOFF.md](HANDOFF.md) for the full plan.
 
 ## Run it
 

@@ -38,9 +38,12 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('a typed answer shows the model, the checked query and the totals', async ({ page }) => {
-  const region = await open(await ask(page, TFSA));
+  const card = await ask(page, TFSA);
+  // Wait for the explanation, which adds the last row.
+  await expect(card.getByText(/^Written by/)).toBeVisible();
+  const region = await open(card);
   const shown = await details(region);
-  expect(Object.keys(shown)).toEqual(['Question', 'Read by', 'Query', 'Current plan', 'Changed plan']);
+  expect(Object.keys(shown)).toEqual(['Question', 'Read by', 'Query', 'Current plan', 'Changed plan', 'Explanation as written']);
   expect(shown.Question).toBe(TFSA);
   expect(shown['Read by']).toBe('Fake model');
   const query = JSON.parse(shown.Query);

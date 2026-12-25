@@ -31,7 +31,7 @@ interface Props {
   ask: Ask;
   /** Typed questions, only when a model is on. */
   typed?: Typed;
-  /** Explanations of typed answers, only when a model is on. */
+  /** Explanations, only when a model is on. */
   explain?: Explain;
 }
 
@@ -56,21 +56,33 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain }: Props)
   const follows = useMemo(() => (alone ? null : followUp(entries, snapshot)), [alone, entries, snapshot]);
   // Explanations are written one at a time, in the order the answers came.
   const explaining = useRef<Promise<void>>(Promise.resolve());
-  // Cards whose settings changed. An explanation for them is not sent, or its reply is thrown away.
-  const changed = useRef(new Set<number>());
+  // How many times each card's settings changed. An explanation asked for before a change is not sent, or its
+  // reply is thrown away, even if the settings were changed back.
+  const changes = useRef(new Map<number, number>());
+  const changesOf = (id: number) => changes.current.get(id) ?? 0;
 
   function setSettings(id: number, settings: Settings) {
-    changed.current.add(id);
+    changes.current.set(id, changesOf(id) + 1);
     setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, settings, explanation: undefined } : entry)));
   }
 
+  function setExplanation(id: number, explanation: Card['explanation']) {
+    setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, explanation } : entry)));
+  }
+
   function queueExplanation(explain: Explain, id: number, question: string, query: Query) {
+    const asked = changesOf(id);
     explaining.current = explaining.current.then(async () => {
-      if (changed.current.has(id)) return;
+      if (changesOf(id) !== asked) return;
       const explanation = await explainAnswer(explain, question, query);
-      if (changed.current.has(id)) return;
-      setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, explanation } : entry)));
+      if (changesOf(id) === asked) setExplanation(id, explanation);
     });
+  }
+
+  /** Asks for an explanation of a card at the query it shows now. */
+  function explainCard(explain: Explain, id: number, question: string, query: Query) {
+    setExplanation(id, 'writing');
+    queueExplanation(explain, id, question, query);
   }
 
   function startOver() {
@@ -209,6 +221,8 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain }: Props)
             entry={entry}
             snapshot={snapshot}
             onSettings={(settings) => setSettings(entry.id, settings)}
+            onExplain={explain && ((query) => explainCard(explain, entry.id, entry.question.text, query))}
+            modelName={typed?.modelName}
           />
         ))}
       </div>
@@ -221,12 +235,20 @@ export function AnswerCard({
   entry,
   snapshot,
   onSettings = () => {},
+  onExplain,
+  modelName,
 }: {
   entry: Entry;
   snapshot: Snapshot;
   onSettings?: (settings: Settings) => void;
+  /** Who writes explanations, for a prepared question's card. */
+  modelName?: string;
+  /** Asks for an explanation of the query the card shows now. Unset when no model is on. */
+  onExplain?: (query: Query) => void;
 }) {
   const headingId = useId();
+  // Takes focus from the Explain button, which goes away once clicked.
+  const explanationBox = useRef<HTMLDivElement>(null);
   const [showTable, setShowTable] = useState(false);
   // Null until a control changes.
   const settings = entry.settings ?? null;
@@ -236,6 +258,9 @@ export function AnswerCard({
     () => (settings === null ? first : rerun(question, settings, snapshot)),
     [settings, first, question, snapshot],
   );
+  const { explanation } = entry;
+  // None shown and none being written, so the Explain button is there.
+  const noExplanation = explanation === undefined || (explanation !== 'writing' && explanation.kind === 'none');
   const current: Settings | null =
     settings ?? (first?.kind === 'result' ? { value: question.slider?.value ?? 0, months: first.months } : null);
 
@@ -249,9 +274,23 @@ export function AnswerCard({
       {outcome?.kind === 'result' && (
         <>
           <p className="mt-2">{outcome.reading}</p>
-          {entry.explanation !== undefined && (
-            <ExplanationText explanation={entry.explanation} writtenBy={entry.readBy ?? 'Claude'} />
-          )}
+          <div ref={explanationBox} tabIndex={-1}>
+            {explanation !== undefined && (
+              <ExplanationText explanation={explanation} writtenBy={entry.readBy ?? modelName ?? 'Claude'} />
+            )}
+            {onExplain && noExplanation && (
+              <button
+                type="button"
+                onClick={() => {
+                  explanationBox.current?.focus();
+                  onExplain(outcome.query);
+                }}
+                className="mt-2 rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+              >
+                Explain
+              </button>
+            )}
+          </div>
           <Chart chart={outcome.chart} figure={outcome.figure} snapshot={snapshot} />
           <ul aria-label="Key facts" className="mt-2 list-disc pl-5">
             {outcome.facts.map((fact) => (
@@ -276,7 +315,12 @@ export function AnswerCard({
             {showTable ? 'Hide table' : 'Show table'}
           </button>
           {showTable && <ChartTable outcome={outcome} snapshot={snapshot} />}
-          <WorkedOut question={question.text} readBy={entry.readBy ?? 'Prepared question'} outcome={outcome} />
+          <WorkedOut
+            question={question.text}
+            readBy={entry.readBy ?? 'Prepared question'}
+            outcome={outcome}
+            template={explanation !== undefined && explanation !== 'writing' && explanation.kind === 'text' ? explanation.template : undefined}
+          />
         </>
       )}
     </article>
@@ -360,15 +404,20 @@ function Controls({
 
 const WORKED_OUT = 'How this was worked out';
 
-/** The question, who read it, the checked query and the totals, at the card's current settings. Closed at first. */
+/**
+ * The question, who read it, the checked query and the totals, at the card's current settings, and the explanation
+ * as the model wrote it while one is shown. Closed at first.
+ */
 function WorkedOut({
   question,
   readBy,
   outcome,
+  template,
 }: {
   question: string;
   readBy: string;
   outcome: Extract<Outcome, { kind: 'result' }>;
+  template?: string;
 }) {
   const [open, setOpen] = useState(false);
   const regionId = useId();
@@ -379,6 +428,7 @@ function WorkedOut({
     ['Current plan', formatCents(outcome.totals.current)],
     ['Changed plan', formatCents(outcome.totals.changed)],
   ];
+  if (template !== undefined) rows.push(['Explanation as written', <span className="break-words">{template}</span>]);
   return (
     <>
       {/* A fixed label, so aria-expanded alone says whether it is open. */}

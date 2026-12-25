@@ -479,6 +479,39 @@ describe('explanations', () => {
     expect(card(undefined)).not.toMatch(/explanation/i);
   });
 
+  it('has the Explain button only with a model, when none is shown or being written', () => {
+    const withButton = (explanation: Card['explanation'], onExplain?: (query: Query) => void) =>
+      renderToStaticMarkup(
+        <AnswerCard
+          entry={{ id: 0, question: extraTfsa, outcome: rerun(extraTfsa, { value: 500, months: 60 }, sam), explanation }}
+          snapshot={sam}
+          onExplain={onExplain}
+        />,
+      ).includes('>Explain</button>');
+    const on = () => {};
+    expect(withButton(undefined, on)).toBe(true);
+    expect(withButton({ kind: 'none' }, on)).toBe(true);
+    expect(withButton('writing', on)).toBe(false);
+    expect(withButton(text, on)).toBe(false);
+    expect(withButton(undefined)).toBe(false);
+    expect(withButton({ kind: 'none' })).toBe(false);
+  });
+
+  it('has no Explain button on a sentence', () => {
+    const html = renderToStaticMarkup(
+      <AnswerCard entry={{ id: 0, question: car, outcome: { kind: 'sentence', text: 'No.' } }} snapshot={sam} onExplain={() => {}} />,
+    );
+    expect(html).not.toContain('Explain');
+  });
+
+  it('ends How this was worked out with the explanation as written, only while one is shown', () => {
+    const lastRow = /<dt class="font-medium">([^<]*)<\/dt><dd[^>]*>(?:<span[^>]*>)?([^<]*)(?:<\/span>)?<\/dd><\/div><\/dl>/;
+    expect(card(text).match(lastRow)?.slice(1)).toEqual(['Explanation as written', 'It grows at {return}.']);
+    for (const explanation of [undefined, 'writing', { kind: 'none' }] as const) {
+      expect(card(explanation)).not.toContain('Explanation as written');
+    }
+  });
+
   it('the line under the box says the answer is explained only when explanations are on', () => {
     const typed: Typed = { modelName: 'Fake model', ask: async () => ({ kind: 'message', text: 'No.' }) };
     const html = renderToStaticMarkup(

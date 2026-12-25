@@ -154,6 +154,121 @@ test.describe('the panel', () => {
     await expect(card).not.toContainText(TFSA_TEXT);
   });
 
+  test.describe('the Explain button', () => {
+    const CAR = 'What if I buy a $15,000 car next January?';
+    const carText = (amount: string) =>
+      `The car is paid from cash, which goes below zero in January 2028, so you end with ${amount} less than the current plan.`;
+    const TFSA_TEMPLATE =
+      'The extra $500 a month is paid from cash and grows at {return} a year in the TFSA. Its room runs out in {tfsaFull} instead of {tfsaFullCurrent}.';
+    const explainButton = (card: Locator) => card.getByRole('button', { name: 'Explain', exact: true });
+    const lastRow = (card: Locator) => card.getByRole('region', { name: 'How this was worked out' }).locator('dl > div').last();
+
+    async function choose(page: Page, question: string): Promise<Locator> {
+      await page.getByRole('button', { name: question }).click();
+      const card = page.getByRole('article', { name: question }).last();
+      await expect(card.locator('figure')).toBeVisible();
+      return card;
+    }
+
+    test('a prepared answer has the button and sends nothing until it is clicked', async ({ page }) => {
+      let sent = 0;
+      page.on('request', (request) => {
+        if (request.url().includes('/api/explain')) sent++;
+      });
+      const card = await choose(page, CAR);
+      await expect(explainButton(card)).toBeVisible();
+      await page.waitForTimeout(500);
+      expect(sent).toBe(0);
+    });
+
+    test('clicking it writes the explanation, and the button goes', async ({ page }) => {
+      const card = await choose(page, CAR);
+      await explainButton(card).click();
+      await expect(card.getByText(carText('$15,000'))).toBeVisible();
+      await expect(card.getByText(WRITTEN_BY)).toBeVisible();
+      await expect(explainButton(card)).toHaveCount(0);
+    });
+
+    test('moving the slider removes it, and the next one is for the new amount', async ({ page }) => {
+      const card = await choose(page, CAR);
+      await explainButton(card).click();
+      await expect(card.getByText(carText('$15,000'))).toBeVisible();
+      await card.getByRole('slider').press('ArrowRight');
+      await expect(card.getByText(carText('$15,000'))).toHaveCount(0);
+      await explainButton(card).click();
+      await expect(card.getByText(carText('$16,000'))).toBeVisible();
+    });
+
+    test('a typed answer can be explained again after the time span changes', async ({ page }) => {
+      const card = await ask(page, TFSA);
+      await expect(card.getByText(TFSA_TEXT)).toBeVisible();
+      await card.getByLabel('Time span').selectOption({ label: '10 years' });
+      await expect(card.getByText(TFSA_TEXT)).toHaveCount(0);
+      await explainButton(card).click();
+      await expect(card.getByText(TFSA_TEXT)).toBeVisible();
+    });
+
+    test('stays when there is no explanation this time', async ({ page }) => {
+      const card = await ask(page, 'What if my rent goes from $1,400 to $1,650?');
+      await expect(card.getByText('No explanation this time.')).toBeVisible();
+      await expect(explainButton(card)).toBeVisible();
+    });
+
+    test('a reply for the old settings is thrown away', async ({ page }) => {
+      await delayExplain(page);
+      const card = await choose(page, CAR);
+      await explainButton(card).click();
+      await expect(card.getByText('Writing an explanation...')).toBeVisible();
+      await card.getByRole('slider').press('ArrowRight');
+      await page.waitForTimeout(3000);
+      await expect(card).not.toContainText(/explanation/i);
+      await expect(explainButton(card)).toBeVisible();
+    });
+
+    test('a reply for the old settings is thrown away even if they are changed back', async ({ page }) => {
+      await delayExplain(page);
+      const card = await choose(page, CAR);
+      await explainButton(card).click();
+      await card.getByRole('slider').press('ArrowRight');
+      await card.getByRole('slider').press('ArrowLeft');
+      await page.waitForTimeout(3000);
+      await expect(card).not.toContainText(/explanation/i);
+      await expect(explainButton(card)).toBeVisible();
+    });
+
+    test('How this was worked out ends with the explanation as written', async ({ page }) => {
+      const card = await ask(page, TFSA);
+      await expect(card.getByText(TFSA_TEXT)).toBeVisible();
+      await card.getByRole('button', { name: 'How this was worked out' }).click();
+      await expect(lastRow(card).locator('dt')).toHaveText('Explanation as written');
+      await expect(lastRow(card).locator('dd')).toHaveText(TFSA_TEMPLATE);
+    });
+
+    test('the row is there only while an explanation is shown', async ({ page }) => {
+      const card = await choose(page, CAR);
+      await card.getByRole('button', { name: 'How this was worked out' }).click();
+      await expect(card.getByText('Explanation as written')).toHaveCount(0);
+      await explainButton(card).click();
+      await expect(card.getByText(carText('$15,000'))).toBeVisible();
+      await expect(lastRow(card).locator('dt')).toHaveText('Explanation as written');
+    });
+
+    test('by keyboard, focus stays in the card', async ({ page }) => {
+      await page.getByRole('button', { name: CAR }).focus();
+      await page.keyboard.press('Enter');
+      const card = page.getByRole('article', { name: CAR });
+      await expect(explainButton(card)).toBeVisible();
+      for (let tabs = 0; tabs < 30; tabs++) {
+        await page.keyboard.press('Tab');
+        if (await explainButton(card).evaluate((button) => button === document.activeElement)) break;
+      }
+      await expect(explainButton(card)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(card.getByText(carText('$15,000'))).toBeVisible();
+      expect(await card.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    });
+  });
+
   test('fits a narrow screen', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     const card = await ask(page, TFSA);
