@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { compare } from '@/core/compare';
 import { explanationFacts } from '@/core/explain';
+import { keyFacts } from '@/core/facts';
 import { formatMonth } from '@/core/format';
 import { DEFAULT_ASSUMPTIONS } from '@/core/project';
 import { parseQuery } from '@/core/query';
 import type { Comparison, MonthResult, ProjectionResult, Query } from '@/core/types';
+import { questions } from '@/panel/questions';
 import { sam } from '@/snapshot/sam';
 
 type Firsts = Partial<Pick<ProjectionResult, 'firstMonthCashBelowZero' | 'emergencyTargetMonth'>> & {
@@ -16,7 +18,7 @@ type Firsts = Partial<Pick<ProjectionResult, 'firstMonthCashBelowZero' | 'emerge
 function plan(total: number, cash: number, firsts: Firsts = {}): ProjectionResult {
   const last: MonthResult = {
     month: 60,
-    balances: { TFSA: 0, RRSP: 0 },
+    balances: { TFSA: total - cash, RRSP: 0 },
     cash,
     total,
     contributions: { TFSA: 0, RRSP: 0 },
@@ -39,7 +41,9 @@ const ONE_CHANGE: Query = {
 const NO_CHANGE: Query = { ...ONE_CHANGE, changes: [] };
 
 function facts(current: ProjectionResult, changed: ProjectionResult, query = ONE_CHANGE) {
-  const comparison: Comparison = { current, changed, difference: { TFSA: 0, RRSP: 0, cash: 0, total: 0 } };
+  const [before, after] = [current.months[0], changed.months[0]];
+  const difference = { TFSA: 0, RRSP: 0, cash: after.cash - before.cash, total: after.total - before.total };
+  const comparison: Comparison = { current, changed, difference };
   return explanationFacts(sam, query, comparison);
 }
 const byName = (list: ReturnType<typeof facts>) => Object.fromEntries(list.map((f) => [f.name, f]));
@@ -51,12 +55,12 @@ describe('explanationFacts', () => {
     expect(f.return).toEqual({ name: 'return', means: 'the yearly return on the TFSA and RRSP, in the changed plan', value: '6%' });
     expect(f.returnCurrent).toBeUndefined();
     expect(f.total.value).toBe('$1,201');
-    expect(f.difference.value).toBe('$201 more than the current plan');
+    expect(f.difference.value).toBe('$200 more than the current plan');
     expect(f.difference.means).toBe("how the changed plan's total at the end compares: it is higher");
     expect(f.cashEnd).toEqual({ name: 'cashEnd', means: 'cash at the end, in the changed plan; lower than in the current plan', value: '$400' });
   });
 
-  it('says less, and the same, from totals rounded to whole dollars', () => {
+  it('says less, and the same, from the difference rounded to whole dollars', () => {
     const less = byName(facts(plan(1000, 300), plan(800, 500)));
     expect(less.difference.value).toBe('$200 less than the current plan');
     expect(less.difference.means).toMatch(/it is lower$/);
@@ -65,6 +69,25 @@ describe('explanationFacts', () => {
     expect(same.difference.value).toBe('the same as the current plan');
     expect(same.difference.means).toMatch(/it is the same$/);
     expect(same.cashEnd.means).toMatch(/; the same as in the current plan$/);
+  });
+
+  it('shows the same difference as the key facts, for every prepared question, slider value and time span', () => {
+    for (const { toQuery, slider } of questions) {
+      for (let value = slider.min; value <= slider.max; value += slider.step) {
+        for (const months of [12, 60, 120, 240, 360]) {
+          const input = toQuery(value) as { assumptions?: object };
+          const parsed = parseQuery({ ...input, assumptions: { ...input.assumptions, months } }, sam);
+          if (!parsed.ok) throw new Error('prepared question did not parse');
+          const comparison = compare(sam, parsed.query);
+          const found = byName(explanationFacts(sam, parsed.query, comparison));
+          const [total] = keyFacts(sam, comparison);
+          expect(total.text).toContain(found.total.value);
+          const shown = found.difference?.value ?? 'the same as the current plan';
+          if (shown === 'the same as the current plan') expect(total.text).not.toContain('than the current plan');
+          else expect(total.text).toContain(`, ${shown}.`);
+        }
+      }
+    }
   });
 
   it('gives both returns when only the return differs', () => {
@@ -106,7 +129,7 @@ describe('explanationFacts', () => {
     expect(f.tfsaFull.means).toBe('the month the TFSA runs out of room, in the changed plan; earlier than in the current plan');
     expect(f.rrspFull.means).toBe('the month the RRSP runs out of room, in the changed plan; later than in the current plan');
     expect(f.targetReached.means).toBe(
-      'the month cash reaches the emergency target, in the changed plan; it does not happen in the current plan',
+      'the month cash reaches the emergency target, in the changed plan; it does not happen in the current plan; an account is out of room before then, so money that did not fit there also went into cash',
     );
     expect(f.tfsaFullCurrent.means).toBe('the month the TFSA runs out of room, in the current plan');
     expect(f.rrspFullCurrent.means).toBe('the month the RRSP runs out of room, in the current plan');
@@ -137,13 +160,28 @@ describe('explanationFacts', () => {
     ]);
   });
 
+  it('says all of the difference is cash only when both accounts are the same every month', () => {
+    const means = (changes: object[]) => {
+      const parsed = parseQuery({ changes, chart: { type: 'bars' } }, sam);
+      if (!parsed.ok) throw new Error('bad test query');
+      return byName(explanationFacts(sam, parsed.query, compare(sam, parsed.query))).difference.means;
+    };
+    const say = '; the TFSA and RRSP are the same in both plans, so all of the difference is cash and no growth is gained or lost';
+    expect(means([{ kind: 'oneOff', direction: 'cost', amount: 15000, month: 12 }])).toBe(`how the changed plan's total at the end compares: it is lower${say}`);
+    expect(means([{ kind: 'oneOff', direction: 'income', amount: 9000, month: 1 }])).toBe(`how the changed plan's total at the end compares: it is higher${say}`);
+    expect(means([{ kind: 'extraContribution', account: 'TFSA', monthlyAmount: 200, from: 30 }])).not.toContain('all of the difference');
+    expect(means([{ kind: 'oneOff', direction: 'cost', amount: 0.4, month: 12 }])).toMatch(/it is the same$/);
+    expect(means([{ kind: 'extraContribution', account: 'RRSP', monthlyAmount: 100, from: 1 }])).not.toContain('all of the difference');
+  });
+
   it('says no account is out of room before the target only when that is true', () => {
     const say = '; no account is out of room before then';
     const means = (firsts: Firsts) => byName(facts(plan(0, 0), plan(0, 0, firsts))).targetReached.means;
     expect(means({ emergencyTargetMonth: 5 })).toMatch(new RegExp(`${say}$`));
     expect(means({ emergencyTargetMonth: 5, TFSA: 5, RRSP: 9 })).toMatch(new RegExp(`${say}$`));
-    expect(means({ emergencyTargetMonth: 5, RRSP: 4 })).not.toContain(say);
-    expect(means({ emergencyTargetMonth: 5, TFSA: 2 })).not.toContain(say);
+    const full = '; an account is out of room before then, so money that did not fit there also went into cash';
+    expect(means({ emergencyTargetMonth: 5, RRSP: 4 })).toMatch(new RegExp(`current plan${full}$`));
+    expect(means({ emergencyTargetMonth: 5, TFSA: 2 })).toMatch(new RegExp(`current plan${full}$`));
   });
 
   it('never puts a digit or a month name in means, and changes no argument', () => {
