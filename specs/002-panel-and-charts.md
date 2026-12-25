@@ -34,7 +34,7 @@ For the last question the chart shows the current plan, which the return does no
   - The total at the end for the changed plan, and how much more or less that is than the current plan. When both plans are the same, only the total.
   - The month each account runs out of room, when it happens and when it differs between the plans.
   - The month cash goes below zero, when it happens. This one is marked as a warning.
-  - The month the emergency target is reached, when it differs between the plans, including "not within this period".
+  - The month the emergency target is reached, or that it is not reached within this period, with the current plan's month when it differs. (Shown only when it differed until Dec 24, 2026.)
 
 Months in text are calendar months, such as `January 2028`.
 

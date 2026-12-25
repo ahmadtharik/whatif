@@ -53,6 +53,17 @@ test('the Ask button sends, and the time span changes a typed answer', async ({ 
   await expect(card.getByText('Extra $500 a month to RRSP from January 2029, 10 years, 6% return')).toBeVisible();
 });
 
+test('an old and a new amount become the change between them', async ({ page }) => {
+  const card = await ask(page, 'What if my rent goes from $1,400 to $1,650?');
+  await expect(card.getByText('Expenses up $250 a month, 5 years, 6% return')).toBeVisible();
+});
+
+test('a question about the emergency target is answered, with nothing changed', async ({ page }) => {
+  const card = await ask(page, 'When do I reach my emergency target?');
+  await expect(card.getByText('No changes, 5 years, 6% return')).toBeVisible();
+  await expect(card.getByText('Emergency target reached in September 2028.')).toBeVisible();
+});
+
 test('a question back, each decline and a failure are sentences with no chart', async ({ page }) => {
   const expected: [string, string][] = [
     ['What if I buy a car?', 'How much would the car cost, and when would you buy it?'],

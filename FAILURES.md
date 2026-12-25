@@ -32,8 +32,12 @@ The M3 ticket that connects typed questions to the site did not list `src/app/pa
 
 ## "From $1,400 to $1,650" is read as total spending (Dec 24, 2026)
 
-Asked about rent going from $1,400 to $1,650, Claude sometimes sets all spending to $1,650 a month. The answer is then far too good. Other times it subtracts the two amounts itself, which the model must never do. The draft it fills in has no way to write "from this to that". Found by typing 20 questions on real Claude after the M3 run. The trial before the run had no question like it. Not fixed yet.
+Asked about rent going from $1,400 to $1,650, Claude sometimes sets all spending to $1,650 a month. The answer is then far too good. Other times it subtracts the two amounts itself, which the model must never do. The draft it fills in has no way to write "from this to that". Found by typing 20 questions on real Claude after the M3 run. The trial before the run had no question like it. Fixed the same day: Claude now passes both amounts and code works out the difference.
 
 ## Claude asks for the emergency target the plan already has (Dec 24, 2026)
 
-"When will I reach my emergency target?" gets a question back asking for the amount. The model never sees the plan's amounts, and nothing tells it that the plan has a target. Not fixed yet.
+"When will I reach my emergency target?" gets a question back asking for the amount. The model never sees the plan's amounts, and nothing told it that the plan has a target. Fixed the same day: it is now told that a target exists, without the amount.
+
+## Browser tests could block each other (Dec 24, 2026)
+
+The server reads one typed question at a time. The browser tests ran side by side against one server, so two of them could ask at the same moment and one got "Another question is being read". It happened once in the runs after M3, and could have failed a pull request at random. The tests that send a typed question now take turns. The others still run side by side.

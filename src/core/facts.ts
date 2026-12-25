@@ -8,8 +8,8 @@ export interface KeyFact {
 
 /**
  * The key facts of a comparison, in order: the total, when each account runs out of room, when cash
- * goes below zero, and when the emergency target is reached. Each appears only when it has something
- * to say. Where the plans differ, the current plan's month is named too.
+ * goes below zero, and when the emergency target is reached. The total and the emergency target always
+ * appear, the others only when they have something to say. Where the plans differ, the current plan's month is named too.
  */
 export function keyFacts(snapshot: Snapshot, comparison: Comparison): KeyFact[] {
   const { current, changed, difference } = comparison;
@@ -39,10 +39,8 @@ export function keyFacts(snapshot: Snapshot, comparison: Comparison): KeyFact[] 
 
   const before = current.emergencyTargetMonth;
   const after = changed.emergencyTargetMonth;
-  if (before !== after) {
-    const reached = after === null ? 'not reached within this period' : `reached in ${month(after)}`;
-    add(`Emergency target ${reached}${inCurrentPlan(before, after)}.`);
-  }
+  const reached = after === null ? 'not reached within this period' : `reached in ${month(after)}`;
+  add(`Emergency target ${reached}${inCurrentPlan(before, after)}.`);
 
   return facts;
 }

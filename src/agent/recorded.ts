@@ -25,6 +25,17 @@ export const recordedReplies: Record<string, RecordedReply> = {
       chart: { type: 'lines', metric: 'total' },
     },
   },
+  'What if my rent goes from $1,400 to $1,650?': {
+    reply: 'query',
+    query: {
+      changes: [{ kind: 'expenses', amount: { difference: { was: 1400, now: 1650 } } }],
+      chart: { type: 'lines', metric: 'total' },
+    },
+  },
+  'When do I reach my emergency target?': {
+    reply: 'query',
+    query: { changes: [], chart: { type: 'lines', metric: 'cash' } },
+  },
   'And at 4%?': (prompt: Record<string, unknown>) => ({
     reply: 'query',
     query: { ...(earlierDraft(prompt) ?? { changes: [], chart: { type: 'lines', metric: 'total' } }), returnPercent: 4 },

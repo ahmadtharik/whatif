@@ -114,10 +114,21 @@ const ratio: Reader = (errors, value, path) => {
   return (value[0] - value[1]) / value[1];
 };
 
+/** `{ was, now }`, such as rent that was $1,400 and is now $1,650. The change is worked out here, not by the model. */
+const difference: Reader = (errors, value, path) => {
+  const fields = { was: { read: money }, now: { read: money } };
+  const result = readObject(errors, value, path, fields, 'an object with "was" and "now"');
+  return result && (result.now as number) - (result.was as number);
+};
+
+/** The query's name for each amount form in the draft. */
+const AMOUNT_NAMES: Record<string, string> = { to: 'to', by: 'by', percent: 'percent', ratio: 'percent', difference: 'by' };
+
 const amount: Reader = (errors, value, path) => {
-  const fields = { to: money, by: money, percent, ratio };
-  const result = readVariant(errors, value, path, fields, 'an object with exactly one of "to", "by", "percent" or "ratio"');
-  return result && { [result[0] === 'ratio' ? 'percent' : result[0]]: result[1] };
+  const fields = { to: money, by: money, percent, ratio, difference };
+  const allowed = 'an object with exactly one of "to", "by", "percent", "ratio" or "difference"';
+  const result = readVariant(errors, value, path, fields, allowed);
+  return result && { [AMOUNT_NAMES[result[0]]]: result[1] };
 };
 
 /** A calendar month "YYYY-MM", `{ inMonths: n }` or `{ inYears: n }`. */

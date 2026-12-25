@@ -77,3 +77,11 @@ The calculator needs 4% as 0.04 and $6,000 a year as $500 a month. Asking the mo
 ## The model never sees the plan's amounts (Dec 24, 2026)
 
 The model only has to read the question, so it gets the text, the start month and the earlier query. Balances, income and expenses stay out. This protects privacy when WhatIf moves to real data, and leaves the model nothing to calculate with. The cost is that "invest half of my savings" gets a question back.
+
+## The model passes an old and a new amount, and code subtracts (Dec 24, 2026)
+
+"Rent goes from $1,400 to $1,650" had no form in the draft, so Claude either set all spending to $1,650 or subtracted by itself. The draft now has `{ difference: { was: 1400, now: 1650 } }`. The other option was a stricter instruction alone, but with nowhere to put the two amounts Claude would still have to pick a wrong form. In a retest on real Claude, all 18 tries that gave an old and a new amount used the new form, and the 20 questions from the M3 run were read as expected. This is still a small trial.
+
+## The emergency target is always in the key facts (Dec 24, 2026)
+
+It was shown only when the two plans differed. "When do I reach my emergency target?" changes nothing, so its answer would not have said. The line now always appears, as a full account's month already does. If neither plan reaches the target, it says so.
