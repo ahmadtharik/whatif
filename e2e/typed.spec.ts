@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the box is labelled, with the line about what is sent', async ({ page }) => {
   await expect(box(page)).toHaveAttribute('maxlength', '500');
-  await expect(page.getByText('Claude reads your question. The amounts in the plan are not sent.')).toBeVisible();
+  await expect(page.getByText('Claude reads your question and explains the answer. The amounts in the plan are not sent.')).toBeVisible();
   await expect(page.getByText('This demo answers prepared questions only.')).toHaveCount(0);
 });
 

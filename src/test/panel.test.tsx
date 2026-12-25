@@ -4,11 +4,13 @@ import { buildChart } from '@/core/chart';
 import { compare } from '@/core/compare';
 import { parseQuery } from '@/core/query';
 import type { BarSeries, LineSeries, Query } from '@/core/types';
+import { toExplanation } from '@/app/explain';
 import { toAnswer } from '@/app/typed';
 import {
   answerQuestion,
   answerTyped,
   chartTable,
+  explainAnswer,
   FAILED_SENTENCE,
   followUp,
   INVALID_SENTENCE,
@@ -17,6 +19,7 @@ import {
   type Answer,
   type Ask,
   type Card,
+  type Explanation,
   type Outcome,
   type Typed,
   type TypedRequest,
@@ -433,6 +436,70 @@ describe('the reply from /api/ask', () => {
     expect(toAnswer(500, null)).toEqual({ kind: 'message', text: FAILED_SENTENCE, error: true });
     expect(toAnswer(200, { result: { kind: 'other' } })).toEqual({ kind: 'message', text: FAILED_SENTENCE, error: true });
   });
+});
+
+describe('explanations', () => {
+  const text = { kind: 'text', text: 'It grows at 6%.', template: 'It grows at {return}.' } as const;
+  const tfsaQuery = () => checked(extraTfsa);
+  const card = (explanation: Card['explanation']) =>
+    renderToStaticMarkup(
+      <AnswerCard
+        entry={{ id: 0, question: extraTfsa, readBy: 'Fake model', outcome: rerun(extraTfsa, { value: 500, months: 60 }, sam), explanation }}
+        snapshot={sam}
+      />,
+    );
+
+  it('sends the question and the checked query, and passes text through', async () => {
+    const sent: unknown[] = [];
+    const result = await explainAnswer(async (request) => (sent.push(request), text), 'Q', tfsaQuery());
+    expect(sent).toEqual([{ question: 'Q', query: tfsaQuery() }]);
+    expect(result).toEqual(text);
+  });
+
+  it('a failed or unexpected explain is none', async () => {
+    const thrown = await explainAnswer(async () => {
+      throw new Error('offline');
+    }, 'Q', tfsaQuery());
+    expect(thrown).toEqual({ kind: 'none' });
+    const odd = await explainAnswer(async () => ({ kind: 'text' }) as unknown as Explanation, 'Q', tfsaQuery());
+    expect(odd).toEqual({ kind: 'none' });
+  });
+
+  it('shows the text between the reading and the chart, with who wrote it', () => {
+    const html = card(text);
+    const at = (part: string) => html.indexOf(part);
+    expect(at('It grows at 6%.')).toBeGreaterThan(at('Extra $500 a month to TFSA'));
+    expect(at('It grows at 6%.')).toBeLessThan(at('<figure'));
+    expect(html).toContain('Written by Fake model. The numbers come from the calculator.');
+  });
+
+  it('says when it is being written, or when there is none, and not otherwise', () => {
+    expect(card('writing')).toContain('Writing an explanation...');
+    expect(card({ kind: 'none' })).toContain('No explanation this time.');
+    expect(card(undefined)).not.toMatch(/explanation/i);
+  });
+
+  it('the line under the box says the answer is explained only when explanations are on', () => {
+    const typed: Typed = { modelName: 'Fake model', ask: async () => ({ kind: 'message', text: 'No.' }) };
+    const html = renderToStaticMarkup(
+      <WhatIfPanel snapshot={sam} questions={questions} ask={prepared} typed={typed} explain={async () => text} />,
+    );
+    expect(html).toContain('Claude reads your question and explains the answer. The amounts in the plan are not sent.');
+  });
+});
+
+describe('the reply from /api/explain', () => {
+  it('passes text through, and anything else is none', () => {
+    expect(toExplanation(200, { result: { ...text() }, model: 'Fake model' })).toEqual(text());
+    expect(toExplanation(200, { result: { kind: 'none' } })).toEqual({ kind: 'none' });
+    expect(toExplanation(429, { result: text() })).toEqual({ kind: 'none' });
+    expect(toExplanation(500, null)).toEqual({ kind: 'none' });
+    expect(toExplanation(200, { result: { kind: 'text', text: 'x' } })).toEqual({ kind: 'none' });
+  });
+
+  function text(): Explanation {
+    return { kind: 'text', text: 'It grows at 6%.', template: 'It grows at {return}.' };
+  }
 });
 
 describe('the controls of an answer', () => {

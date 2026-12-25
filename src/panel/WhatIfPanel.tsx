@@ -3,16 +3,18 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatDollars, formatPercent, formatPeriod } from '../core/format.ts';
 import { DEFAULT_ASSUMPTIONS } from '../core/project.ts';
-import type { Snapshot } from '../core/types.ts';
+import type { Query, Snapshot } from '../core/types.ts';
 import {
   answerQuestion,
   answerTyped,
   chartTable,
+  explainAnswer,
   followUp,
   rerun,
   type Ask,
   type Asked,
   type Card,
+  type Explain,
   type Outcome,
   type Settings,
   type Typed,
@@ -21,7 +23,7 @@ import { Chart } from './Chart.tsx';
 import { formatCents } from './format.ts';
 import type { Question } from './types.ts';
 
-export type { Answer, Ask, Typed, TypedRequest } from './answer.ts';
+export type { Answer, Ask, Explain, Explanation, Typed, TypedRequest } from './answer.ts';
 
 interface Props {
   snapshot: Snapshot;
@@ -29,6 +31,8 @@ interface Props {
   ask: Ask;
   /** Typed questions, only when a model is on. */
   typed?: Typed;
+  /** Explanations of typed answers, only when a model is on. */
+  explain?: Explain;
 }
 
 interface Entry extends Card {
@@ -37,7 +41,7 @@ interface Entry extends Card {
 
 const MAX_TEXT = 500;
 
-export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
+export function WhatIfPanel({ snapshot, questions, ask, typed, explain }: Props) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState('');
   const [reading, setReading] = useState(false);
@@ -50,9 +54,23 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
   const box = useRef<HTMLInputElement>(null);
   const answers = useRef<HTMLDivElement>(null);
   const follows = useMemo(() => (alone ? null : followUp(entries, snapshot)), [alone, entries, snapshot]);
+  // Explanations are written one at a time, in the order the answers came.
+  const explaining = useRef<Promise<void>>(Promise.resolve());
+  // Cards whose settings changed. An explanation for them is not sent, or its reply is thrown away.
+  const changed = useRef(new Set<number>());
 
   function setSettings(id: number, settings: Settings) {
-    setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, settings } : entry)));
+    changed.current.add(id);
+    setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, settings, explanation: undefined } : entry)));
+  }
+
+  function queueExplanation(explain: Explain, id: number, question: string, query: Query) {
+    explaining.current = explaining.current.then(async () => {
+      if (changed.current.has(id)) return;
+      const explanation = await explainAnswer(explain, question, query);
+      if (changed.current.has(id)) return;
+      setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, explanation } : entry)));
+    });
   }
 
   function startOver() {
@@ -87,8 +105,10 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
     const sent = { earlier, pending: follows?.pending };
     const { question: asked, outcome, failed, back } = await answerTyped(typed, question, snapshot, sent);
     const id = nextId.current++;
-    const card = { id, question: asked, readBy: typed.modelName, outcome };
+    const explains = explain !== undefined && outcome.kind === 'result';
+    const card = { id, question: asked, readBy: typed.modelName, outcome, explanation: explains ? ('writing' as const) : undefined };
     setEntries((list) => [...list, { ...card, back: back === undefined ? undefined : { ask: back, earlier } }]);
+    if (explains) queueExplanation(explain, id, asked.text, outcome.query);
     if (!failed) {
       setText('');
       setAlone(false);
@@ -149,7 +169,9 @@ export function WhatIfPanel({ snapshot, questions, ask, typed }: Props) {
               </button>
             </div>
             <p id={noteId} className="mt-1 text-sm text-slate-700">
-              Claude reads your question. The amounts in the plan are not sent.
+              {explain
+                ? 'Claude reads your question and explains the answer. The amounts in the plan are not sent.'
+                : 'Claude reads your question. The amounts in the plan are not sent.'}
             </p>
             <p role="status" className="mt-1">
               {reading ? 'Reading your question...' : ''}
@@ -227,6 +249,9 @@ export function AnswerCard({
       {outcome?.kind === 'result' && (
         <>
           <p className="mt-2">{outcome.reading}</p>
+          {entry.explanation !== undefined && (
+            <ExplanationText explanation={entry.explanation} writtenBy={entry.readBy ?? 'Claude'} />
+          )}
           <Chart chart={outcome.chart} figure={outcome.figure} snapshot={snapshot} />
           <ul aria-label="Key facts" className="mt-2 list-disc pl-5">
             {outcome.facts.map((fact) => (
@@ -255,6 +280,18 @@ export function AnswerCard({
         </>
       )}
     </article>
+  );
+}
+
+/** The explanation as plain text, with who wrote it. The answers are a live region, so this is announced. */
+function ExplanationText({ explanation, writtenBy }: { explanation: NonNullable<Card['explanation']>; writtenBy: string }) {
+  if (explanation === 'writing') return <p className="mt-2 text-slate-700">Writing an explanation...</p>;
+  if (explanation.kind === 'none') return <p className="mt-2 text-slate-700">No explanation this time.</p>;
+  return (
+    <div className="mt-2">
+      <p className="break-words">{explanation.text}</p>
+      <p className="mt-1 text-sm text-slate-700">Written by {writtenBy}. The numbers come from the calculator.</p>
+    </div>
   );
 }
 
