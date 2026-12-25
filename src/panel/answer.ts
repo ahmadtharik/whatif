@@ -43,6 +43,25 @@ export interface Typed {
   ask(request: TypedRequest): Promise<Answer>;
 }
 
+/** An explanation: the text with its blanks filled in, and the template as the model wrote it. Or none. */
+export type Explanation = { kind: 'text'; text: string; template: string } | { kind: 'none' };
+
+/** Writes an explanation of an answer from its question and checked query, when a model is on. */
+export type Explain = (request: { question: string; query: Query }) => Promise<Explanation>;
+
+/** Asks for an explanation. A failing `explain` or an unexpected reply is none. Never throws. */
+export async function explainAnswer(explain: Explain, question: string, query: Query): Promise<Explanation> {
+  try {
+    const result = await explain({ question, query });
+    if (result?.kind === 'text' && typeof result.text === 'string' && typeof result.template === 'string') {
+      return { kind: 'text', text: result.text, template: result.template };
+    }
+  } catch {
+    // A failed request is no explanation.
+  }
+  return { kind: 'none' };
+}
+
 /** What an answer card needs from its question. A typed question has no slider. */
 export type Asked = Pick<Question, 'text' | 'toQuery'> & { slider?: Question['slider'] };
 
@@ -196,6 +215,8 @@ export interface Card {
   settings?: Settings;
   /** For a question back: what was asked, and the earlier answer its question was sent with. */
   back?: { ask: string; earlier?: Earlier };
+  /** `writing` while the explanation is being written. Unset when there is none to show. */
+  explanation?: 'writing' | Explanation;
 }
 
 /** What the next typed question follows, and the line that says so above the box. */
