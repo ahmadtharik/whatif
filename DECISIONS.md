@@ -85,3 +85,7 @@ The model only has to read the question, so it gets the text, the start month an
 ## The emergency target is always in the key facts (Dec 24, 2026)
 
 It was shown only when the two plans differed. "When do I reach my emergency target?" changes nothing, so its answer would not have said. The line now always appears, as a full account's month already does. If neither plan reaches the target, it says so.
+
+## Explanations have blanks that code fills in (Dec 24, 2026)
+
+In M4 the model writes a sentence such as "its room runs out in {tfsaFull}", and code puts in the month. The other option was to send the results and check that every number in the text appears in them. That check would accept a real amount used for the wrong thing, and it would mean sending the plan's amounts. In a trial of ten questions, twice each, both ways read about equally well. Neither way can catch a wrong reason with no number in it.
