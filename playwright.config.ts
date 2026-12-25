@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 // Not start:test's own port, so a server left open there is never tested by mistake.
 const PORT = '4174';
-const TYPED = /(ask|typed|followup|workedout)\.spec\.ts$/;
+const TYPED = /(ask|explain|typed|followup|workedout)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: 'e2e',

@@ -1,6 +1,6 @@
 import { createClaudeModel } from '@/agent/claude';
 import { createFakeModel, type ModelAdapter } from '@/agent/model';
-import { recordedReplies } from '@/agent/recorded';
+import { recordedExplanations, recordedReplies } from '@/agent/recorded';
 import { sam } from '@/snapshot/sam';
 
 /** What the standalone site runs on. */
@@ -16,7 +16,7 @@ export function getModel(env: NodeJS.ProcessEnv = process.env): ModelAdapter | n
     case 'claude':
       return createClaudeModel({ model: env.WHATIF_CLAUDE_MODEL || 'sonnet' });
     case 'fake':
-      return createFakeModel(recordedReplies);
+      return createFakeModel(recordedReplies, recordedExplanations);
     default:
       return null;
   }

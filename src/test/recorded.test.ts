@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeModel } from '@/agent/model';
 import { readQuestion, SENTENCES, type ReadInput } from '@/agent/read';
-import { recordedReplies } from '@/agent/recorded';
+import { explainAnswer } from '@/agent/explain';
+import { recordedExplanations, recordedReplies } from '@/agent/recorded';
 import { parseQuery } from '@/core/query';
 import type { Query } from '@/core/types';
 import { sam } from '@/snapshot/sam';
@@ -76,5 +77,45 @@ describe('recorded replies', () => {
 
   it('"no, $300" with no earlier answer asks what should be $300', async () => {
     expect(await read('no, $300')).toEqual({ kind: 'ask', text: 'What should be $300?' });
+  });
+});
+
+describe('recorded explanations', () => {
+  const explainModel = createFakeModel(recordedReplies, recordedExplanations);
+  const tfsaChange = { kind: 'extraContribution', account: 'TFSA', monthlyAmount: 500 };
+  const explain = (question: string, input: object) =>
+    explainAnswer({ question, query: checked({ chart: { type: 'bars' }, ...input }), snapshot: sam, model: explainModel });
+
+  it.each([
+    [tfsa, { changes: [tfsaChange] }],
+    ['And at 4%?', { changes: [tfsaChange], assumptions: { annualReturn: 0.04 } }],
+    ['What if I buy a $15,000 car next January?', { changes: [{ kind: 'oneOff', direction: 'cost', amount: 15000, month: '2028-01' }] }],
+  ])('pass the check for %j on the first try', async (question, input) => {
+    const { result, attempts } = await explain(question, input);
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0].errors).toEqual([]);
+    expect(result.kind).toBe('text');
+    if (result.kind === 'text') expect(result.text).not.toMatch(/[{}]/);
+  });
+
+  it('fill in the TFSA explanation from the calculator', async () => {
+    const { result } = await explain(tfsa, { changes: [tfsaChange] });
+    expect(result).toMatchObject({
+      kind: 'text',
+      text: 'The extra $500 a month is paid from cash and grows at 6% a year in the TFSA. Its room runs out in November 2028 instead of December 2031.',
+    });
+  });
+
+  it('refuse the rent explanation twice, so its result is none', async () => {
+    const { result, attempts } = await explain('What if my rent goes from $1,400 to $1,650?', { changes: [tfsaChange] });
+    expect(result).toEqual({ kind: 'none' });
+    expect(attempts).toHaveLength(2);
+    for (const attempt of attempts) expect(attempt.errors.length).toBeGreaterThan(0);
+  });
+
+  it('have none for a question with nothing recorded', async () => {
+    const { result, attempts } = await explain('Gibberish please', { changes: [tfsaChange] });
+    expect(result).toEqual({ kind: 'none' });
+    expect(attempts[0].errors[0]).toContain('No recorded explanation');
   });
 });

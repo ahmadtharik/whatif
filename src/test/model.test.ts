@@ -20,6 +20,16 @@ it('calls a recorded function with the parsed prompt', async () => {
   await expect(model.complete(request('x', { errors: [] }))).resolves.toBe('second');
 });
 
+it('answers a prompt with facts from the explanations, so a reading and an explanation do not mix', async () => {
+  const model = createFakeModel({ q: { reply: 'ask', ask: 'Which?' } }, { q: { text: 'Because.' } });
+  await expect(model.complete(request('q'))).resolves.toEqual({ reply: 'ask', ask: 'Which?' });
+  await expect(model.complete(request('q', { facts: [] }))).resolves.toEqual({ text: 'Because.' });
+  const readingsOnly = createFakeModel({ q: { reply: 'ask', ask: 'Which?' } });
+  await expect(readingsOnly.complete(request('q', { facts: [] }))).rejects.toThrow('No recorded explanation');
+  const explanationsOnly = createFakeModel({}, { q: { text: 'Because.' } });
+  await expect(explanationsOnly.complete(request('q'))).rejects.toThrow('No recorded reply');
+});
+
 it('returns a copy, so a caller cannot change the recording', async () => {
   const model = createFakeModel({ x: { reply: 'ask', ask: 'Which?' } });
   const first = (await model.complete(request('x'))) as Record<string, unknown>;
