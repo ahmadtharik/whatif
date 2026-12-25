@@ -69,6 +69,11 @@ describe('checkExplanation: numbers', () => {
     expect(check('Your $1650 rent.', 'to $1,650')).toEqual([]);
   });
 
+  it('reads a decimal as one number', () => {
+    expect(check('Rate 6.5%.', '6% for 5 years')).toHaveLength(1);
+    expect(check('Rate 6.5%.', 'at 6.5%')).toEqual([]);
+  });
+
   it('refuses each number word that is not typed', () => {
     expect(check('You get five hundred.', '$500')).toHaveLength(2);
     expect(check('You get thousands.')).toHaveLength(1);
@@ -110,6 +115,7 @@ describe('checkExplanation: numbers', () => {
 
   it('allows "two accounts" and "two plans", but not "two" alone', () => {
     expect(check('The two accounts and the two plans.')).toEqual([]);
+    expect(check('Two accounts grow. Two plans differ.')).toEqual([]);
     expect(check('The two of them.')).toHaveLength(1);
   });
 });
@@ -133,6 +139,11 @@ describe('checkExplanation: months, advice and length', () => {
     'recommended', 'suggests', 'advisable',
   ])('refuses the advice word "%s"', (word) => {
     expect(check(`It is the ${word} plan.`)).toHaveLength(1);
+  });
+
+  it('refuses an advice word with a capital', () => {
+    expect(check('Should you wait?')).toHaveLength(1);
+    expect(check('Better not.')).toHaveLength(1);
   });
 
   it('refuses no text and more than 500 characters', () => {
