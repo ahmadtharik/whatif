@@ -138,7 +138,8 @@ export async function runEval(input: RunInput): Promise<RunResult> {
     while (reason === undefined && next < todo.length) await ask(todo[next++]);
   }
 
-  await Promise.all(Array.from({ length: Math.max(1, atOnce) }, worker));
+  const width = Math.max(1, Math.floor(atOnce) || 1);
+  await Promise.all(Array.from({ length: Math.min(width, todo.length) }, worker));
   const tries = jobs.flatMap((job) => done.get(job.key) ?? []);
   return reason === undefined ? { ok: true, tries } : { ok: false, tries, reason };
 }

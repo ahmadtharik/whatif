@@ -85,6 +85,40 @@ describe('runEval', () => {
     expect(most).toBe(1);
   });
 
+  it('asks 3 at once unless given, and at least 1', async () => {
+    let active = 0;
+    let most = 0;
+    const m = model('a', async () => {
+      most = Math.max(most, ++active);
+      await tick();
+      active--;
+      return ask();
+    });
+    const five = [Q('X1'), Q('X2'), Q('X3'), Q('X4'), Q('X5')];
+    await run({ questions: five, models: [m], atOnce: undefined });
+    expect(most).toBe(3);
+    for (const atOnce of [0, -1, Number.NaN]) {
+      most = 0;
+      const { result } = await run({ questions: five, models: [m], atOnce });
+      expect(most).toBe(1);
+      expect(result.tries).toHaveLength(5);
+    }
+  });
+
+  it('does not repeat a try that was not reached once the run has stopped', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let downs = 0;
+    const m = model('a', async (_, prompt) => {
+      if (prompt.question === 'X1') await gate;
+      else if (++downs === 2) setTimeout(release, 1);
+      return down();
+    });
+    const { result } = await run({ questions: three, models: [m], atOnce: 2 });
+    expect(result).toMatchObject({ ok: false, reason: 'signed out' });
+    expect(m.asked.filter((q) => q === 'X1')).toHaveLength(1);
+  });
+
   it('repeats a try once when the model is not reached, and counts only the try that worked', async () => {
     let clock = 0;
     const m = model('a', (n) => (n === 2 ? down() : ask()));
