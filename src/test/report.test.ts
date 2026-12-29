@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest';
+import type { ReadResult } from '@/agent/read';
+import { resultsPage, share, summarise } from '@/evals/report';
+import type { Try } from '@/evals/run';
+import type { EvalQuestion, Outcome } from '@/evals/score';
+import { sam } from '@/snapshot/sam';
+
+const RENT = { changes: [{ kind: 'expenses', amount: { by: 300 } }], chart: { type: 'bars' } };
+const good: ReadResult = { kind: 'query', input: RENT };
+const asked = (text = 'How much?'): ReadResult => ({ kind: 'ask', text });
+const no: ReadResult = { kind: 'decline', reason: 'advice', text: 'No.' };
+
+const question = (id: string, set: EvalQuestion['set'], group: EvalQuestion['group'], text = `Question ${id}?`): EvalQuestion => ({
+  id,
+  group,
+  set,
+  question: text,
+  right: group === 'should ask' ? [{ reply: 'ask' }] : [{ reply: 'query', query: RENT }],
+});
+
+const attempt = (model: string, id: string, time: number, outcome: Outcome, result: ReadResult, more: Partial<Try> = {}): Try => ({
+  model,
+  version: `${model}-1`,
+  id,
+  time,
+  outcome,
+  chart: outcome === 'right' && result.kind === 'query' ? true : null,
+  secondTry: false,
+  ms: 1000,
+  result,
+  ...more,
+});
+
+const QUESTIONS = [question('S1', 'tuning', 'simple', 'What if my rent goes up $300?'), question('A1', 'held-out', 'should ask')];
+const TRIES = [
+  attempt('haiku', 'S1', 1, 'right', good, { ms: 1000 }),
+  attempt('haiku', 'S1', 2, 'needless-question', asked(), { ms: 3000, secondTry: true }),
+  attempt('haiku', 'A1', 1, 'right', asked(), { ms: 2000 }),
+  attempt('haiku', 'A1', 2, 'right', asked(), { ms: 1500 }),
+  attempt('opus', 'S1', 1, 'right', good, { chart: false }),
+  attempt('opus', 'S1', 2, 'right', good),
+  attempt('opus', 'A1', 1, 'wrong-no', no),
+  attempt('opus', 'A1', 2, 'wrong-no', no),
+];
+const page = (questions = QUESTIONS, tries = TRIES, times = 2) =>
+  resultsPage({ date: '2027-01-02', promptCode: 'abc12345', times, questions, tries }, sam);
+
+/** The cells of every table row under a heading, without the header and divider rows. */
+function rows(text: string, heading: string): string[][] {
+  const lines = text.split('\n');
+  const start = lines.indexOf(`## ${heading}`);
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+  return lines
+    .slice(start + 1, end === -1 ? undefined : end)
+    .filter((line) => line.startsWith('| '))
+    .slice(2)
+    .map((line) => line.slice(2, -2).split(' | '));
+}
+
+describe('share', () => {
+  it('puts the count first and rounds down', () => {
+    expect(share(0, 0)).toBe('0 of 0');
+    expect(share(0, 5)).toBe('0 of 5 (0%)');
+    expect(share(299, 300)).toBe('299 of 300 (99%)');
+    expect(share(5, 5)).toBe('5 of 5 (100%)');
+    expect(share(141, 150)).toBe('141 of 150 (94%)');
+  });
+});
+
+describe('summarise', () => {
+  it('gives one entry per model, in the order they first appear', () => {
+    const [haiku, opus] = summarise(TRIES);
+    expect(haiku).toEqual({
+      model: 'haiku',
+      version: 'haiku-1',
+      tries: 4,
+      counts: { right: 3, 'wrong-guess': 0, 'needless-question': 1, 'wrong-no': 0, failed: 0 },
+      questions: 2,
+      always: 1,
+      queries: 1,
+      charts: 1,
+      secondTries: 1,
+      middleMs: 1750,
+      slowestMs: 3000,
+    });
+    expect(opus).toMatchObject({ model: 'opus', tries: 4, always: 1, queries: 2, charts: 1, secondTries: 0 });
+  });
+
+  it('takes the middle time of 1, 2 and 3 tries', () => {
+    const times = (...ms: number[]) => summarise(ms.map((one, index) => attempt('m', 'S1', index + 1, 'right', good, { ms: one })))[0];
+    expect(times(700).middleMs).toBe(700);
+    expect(times(700, 400).middleMs).toBe(550);
+    expect(times(900, 100, 300)).toMatchObject({ middleMs: 300, slowestMs: 900 });
+  });
+});
+
+describe('resultsPage', () => {
+  const text = page();
+
+  it('has the seven parts in order, and the versions and prompt code at the top', () => {
+    const headings = text.split('\n').filter((line) => line.startsWith('## '));
+    expect(headings).toEqual([
+      '## Score',
+      '## Tuning questions',
+      '## Held-out questions',
+      '## Right answers by group',
+      '## Charts, second tries and time',
+      '## Every miss',
+      '## What this does not show',
+    ]);
+    expect(text.indexOf('opus-1')).toBeLessThan(text.indexOf('## Score'));
+    expect(text).toContain('`abc12345`');
+    expect(text).not.toMatch(/winner|best|NaN|undefined/i);
+  });
+
+  it('counts each table from the tries', () => {
+    expect(rows(text, 'Score')).toEqual([
+      ['haiku', '3 of 4 (75%)', '0 of 4 (0%)', '1 of 4 (25%)', '0 of 4 (0%)', '0 of 4 (0%)', '1 of 2 (50%)'],
+      ['opus', '2 of 4 (50%)', '0 of 4 (0%)', '0 of 4 (0%)', '2 of 4 (50%)', '0 of 4 (0%)', '1 of 2 (50%)'],
+    ]);
+    expect(rows(text, 'Tuning questions')).toEqual([
+      ['haiku', '1 of 2 (50%)', '0 of 2 (0%)', '1 of 2 (50%)', '0 of 2 (0%)', '0 of 2 (0%)', '0 of 1 (0%)'],
+      ['opus', '2 of 2 (100%)', '0 of 2 (0%)', '0 of 2 (0%)', '0 of 2 (0%)', '0 of 2 (0%)', '1 of 1 (100%)'],
+    ]);
+    expect(rows(text, 'Held-out questions')).toEqual([
+      ['haiku', '2 of 2 (100%)', '0 of 2 (0%)', '0 of 2 (0%)', '0 of 2 (0%)', '0 of 2 (0%)', '1 of 1 (100%)'],
+      ['opus', '0 of 2 (0%)', '0 of 2 (0%)', '0 of 2 (0%)', '2 of 2 (100%)', '0 of 2 (0%)', '0 of 1 (0%)'],
+    ]);
+    expect(rows(text, 'Right answers by group')).toEqual([
+      ['simple', '1 of 2 (50%)', '2 of 2 (100%)'],
+      ['should ask', '2 of 2 (100%)', '0 of 2 (0%)'],
+    ]);
+    expect(rows(text, 'Charts, second tries and time')).toEqual([
+      ['haiku', '1 of 1 (100%)', '1 of 4 (25%)', '1.8 s', '3.0 s'],
+      ['opus', '1 of 2 (50%)', '0 of 4 (0%)', '1.0 s', '1.0 s'],
+    ]);
+    expect(rows(text, 'Every miss')).toEqual([
+      ['S1', 'What if my rent goes up $300?', 'Expenses up $300 a month, 5 years, 6% return', 'haiku', 'Needless question', 'Asked: How much?', '1 of 2'],
+      ['A1', 'Question A1?', 'Asks a question', 'opus', 'Wrong no', 'Said no (advice): No.', '2 of 2'],
+    ]);
+  });
+
+  it('gives two different misses by one model on one question two rows', () => {
+    const tries = [
+      attempt('haiku', 'S1', 1, 'needless-question', asked()),
+      attempt('haiku', 'S1', 2, 'wrong-no', no),
+      attempt('haiku', 'S1', 3, 'needless-question', asked()),
+    ];
+    const misses = rows(page([QUESTIONS[0]], tries, 3), 'Every miss');
+    expect(misses.map((cells) => [cells[4], cells[6]])).toEqual([
+      ['Needless question', '2 of 3'],
+      ['Wrong no', '1 of 3'],
+    ]);
+  });
+
+  it('shows questions and model text as typed', () => {
+    const odd = question('X1', 'tuning', 'should ask', 'A | b [c](d) *e* <script>');
+    const misses = rows(page([odd], [attempt('haiku', 'X1', 1, 'wrong-no', { kind: 'decline', reason: 'advice', text: '_x_ `y`\nz' })], 1), 'Every miss');
+    expect(misses).toHaveLength(1);
+    expect(misses[0][1]).toBe('A \\| b \\[c](d) \\*e\\* \\<script\\>');
+    expect(misses[0][5]).toBe('Said no (advice): \\_x\\_ \\`y\\` z');
+  });
+
+  it('says None. with no misses', () => {
+    const text = page([QUESTIONS[0]], [attempt('haiku', 'S1', 1, 'right', good)], 1);
+    expect(text.split('## Every miss\n\n')[1]).toMatch(/^None\.\n/);
+  });
+
+  it('names models 5 apart as too close, and not 6 apart', () => {
+    const ids = Array.from({ length: 6 }, (_, index) => `S${index + 1}`);
+    const questions = ids.map((id) => question(id, 'tuning', 'simple'));
+    const all = (model: string, right: number) =>
+      ids.map((id, index) => attempt(model, id, 1, index < right ? 'right' : 'wrong-guess', index < right ? good : asked()));
+    expect(page(questions, [...all('a', 5), ...all('b', 0)], 1)).toContain('a and b are 5 questions apart');
+    expect(page(questions, [...all('a', 6), ...all('b', 0)], 1)).not.toContain('too close');
+  });
+
+  it('works with tuning questions only, and with no tries', () => {
+    for (const text of [page([QUESTIONS[0]], TRIES.filter((one) => one.id === 'S1')), page([QUESTIONS[0]], [])]) {
+      expect(text).toContain('## Held-out questions\n\nNone in this run.');
+      expect(text).not.toMatch(/NaN|undefined|Infinity/);
+    }
+  });
+});
