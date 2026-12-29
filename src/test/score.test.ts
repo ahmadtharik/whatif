@@ -104,6 +104,12 @@ describe('sameQuery', () => {
     expect(same(income(833.33), income(833.34))).toBe(false);
   });
 
+  it('puts the tolerance at exactly a millionth', () => {
+    const income = (by: number) => draft([{ kind: 'income', amount: { by } }]);
+    expect(same(income(1000), income(1000.0000005))).toBe(true);
+    expect(same(income(1000), income(1000.000002))).toBe(false);
+  });
+
   it('matches a change from now with and without its start month', () => {
     expect(same(draft([TFSA]), draft([{ ...TFSA, from: { inMonths: 1 } }]))).toBe(true);
     expect(same(draft([TFSA]), draft([{ ...TFSA, from: { inMonths: 2 } }]))).toBe(false);
