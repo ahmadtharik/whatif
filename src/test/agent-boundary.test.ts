@@ -11,7 +11,7 @@ const FORBIDDEN_PACKAGES = ['react', 'react-dom', 'next'];
 const inside = (folder: string, file: string) => !path.relative(folder, file).startsWith('..');
 const isPackage = (name: string, pkg: string) => name === pkg || name.startsWith(`${pkg}/`);
 
-/** `src/agent/` runs on the server without a page, so it may not import React, Next.js, `src/panel/` or `src/app/`. */
+/** `src/agent/` and `src/evals/` run without a page, so they may not import React, Next.js, `src/panel/` or `src/app/`. */
 function forbiddenImports(file: string, source: string): string[] {
   return ts
     .preProcessFile(source, true, true)
@@ -25,11 +25,12 @@ function forbiddenImports(file: string, source: string): string[] {
     });
 }
 
-it('src/agent imports no React, Next.js, src/panel or src/app', () => {
-  const files = fs.readdirSync(agent, { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name));
+it.each(['agent', 'evals'])('src/%s imports no React, Next.js, src/panel or src/app', (folder) => {
+  const root = path.join(src, folder);
+  const files = fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name));
   expect(files.length).toBeGreaterThan(0);
   const problems = files.flatMap((name) => {
-    const file = path.join(agent, name);
+    const file = path.join(root, name);
     return forbiddenImports(file, fs.readFileSync(file, 'utf8')).map((found) => `${name}: ${found}`);
   });
   expect(problems).toEqual([]);
