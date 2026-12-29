@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ModelAdapter, ModelRequest } from './model.ts';
+import { ModelError, type ModelAdapter, type ModelRequest } from './model.ts';
 
 export interface ClaudeOptions {
   /** The program and any arguments that come before WhatIf's own. Started without a shell. */
@@ -48,8 +48,11 @@ export function claudeArguments(model: string, { system, schema }: Omit<ModelReq
 /** An empty folder of its own, so Claude Code reads no project files. Created if missing, never deleted. */
 export const claudeFolder = () => path.join(os.tmpdir(), 'whatif-claude');
 
-/** Reads `structured_output` from what Claude Code printed, or undefined when there is no usable reply. */
-function readReply(stdout: string): unknown {
+/** The most of Claude Code's own error text that is added to a message. */
+const SAID_LIMIT = 300;
+
+/** What Claude Code printed, parsed, or undefined when it is not a JSON object. */
+function readOutput(stdout: string): Record<string, unknown> | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -57,9 +60,33 @@ function readReply(stdout: string): unknown {
     return undefined;
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined;
-  const result = parsed as Record<string, unknown>;
-  if (result.is_error === true || !Object.hasOwn(result, 'structured_output')) return undefined;
-  return result.structured_output;
+  return parsed as Record<string, unknown>;
+}
+
+/** The `modelUsage` key that names the requested model, or else the first key. */
+function readVersion(output: Record<string, unknown>, model: string): string | undefined {
+  const usage = output.modelUsage;
+  if (typeof usage !== 'object' || usage === null || Array.isArray(usage)) return undefined;
+  const keys = Object.keys(usage);
+  return keys.find((key) => key.includes(model)) ?? keys[0];
+}
+
+type Outcome = { reply: unknown; version: string | undefined } | { error: ModelError };
+
+/** Turns how Claude Code exited and what it printed into a reply or a `ModelError`. */
+function readOutcome(code: number | null, signal: string | null, stdout: string, model: string): Outcome {
+  const output = readOutput(stdout);
+  const isError = output?.is_error === true;
+  if (code === 0 && output && !isError && Object.hasOwn(output, 'structured_output')) {
+    return { reply: output.structured_output, version: readVersion(output, model) };
+  }
+  const failed = isError || code !== 0;
+  // Reached, but never followed the schema. Any other failure means the model was not reached.
+  const neverFollowed = isError && output?.subtype === 'error_max_structured_output_retries';
+  const kind = neverFollowed || !failed ? 'unusable' : 'unavailable';
+  const said = failed && typeof output?.result === 'string' ? output.result.trim().slice(0, SAID_LIMIT) : '';
+  const message = CLAUDE_MESSAGES.noReply(code ?? signal) + (said ? ` (Claude Code said: ${said})` : '');
+  return { error: new ModelError(kind, message) };
 }
 
 /** Asks Claude through the Claude Code command on this computer, signed in with a Claude plan. */
@@ -69,14 +96,16 @@ export function createClaudeModel({
   timeoutMs = 60000,
   env = process.env,
 }: ClaudeOptions = {}): ModelAdapter {
+  let lastVersion: string | undefined;
   return {
     name: `Claude (${model})`,
+    version: () => lastVersion,
     complete: (request) =>
       new Promise((resolve, reject) => {
-        if (env.ANTHROPIC_API_KEY !== undefined) return reject(new Error(CLAUDE_MESSAGES.apiKey));
+        if (env.ANTHROPIC_API_KEY !== undefined) return reject(new ModelError('unavailable', CLAUDE_MESSAGES.apiKey));
 
         let settled = false;
-        const finish = (error: Error | null, value?: unknown) => {
+        const finish = (error: ModelError | null, value?: unknown) => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
@@ -97,7 +126,7 @@ export function createClaudeModel({
             windowsHide: true,
           });
         } catch {
-          return finish(new Error(CLAUDE_MESSAGES.notStarted));
+          return finish(new ModelError('unavailable', CLAUDE_MESSAGES.notStarted));
         }
 
         let stdout = '';
@@ -106,17 +135,19 @@ export function createClaudeModel({
         child.stdout?.on('error', () => {});
         child.on('error', () => {
           child.kill();
-          finish(new Error(CLAUDE_MESSAGES.notStarted));
+          finish(new ModelError('unavailable', CLAUDE_MESSAGES.notStarted));
         });
         child.on('close', (code, signal) => {
-          const reply = code === 0 ? readReply(stdout) : undefined;
-          if (reply === undefined) finish(new Error(CLAUDE_MESSAGES.noReply(code ?? signal)));
-          else finish(null, reply);
+          if (settled) return;
+          const outcome = readOutcome(code, signal, stdout, model);
+          if ('error' in outcome) return finish(outcome.error);
+          lastVersion = outcome.version;
+          finish(null, outcome.reply);
         });
 
         timer = setTimeout(() => {
           child.kill();
-          finish(new Error(CLAUDE_MESSAGES.timeout(timeoutMs)));
+          finish(new ModelError('timeout', CLAUDE_MESSAGES.timeout(timeoutMs)));
         }, timeoutMs);
 
         // The process may close standard input early. That shows up as its exit code, not here.

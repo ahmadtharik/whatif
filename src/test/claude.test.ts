@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CLAUDE_MESSAGES, claudeFolder, createClaudeModel } from '@/agent/claude';
+import { ModelError } from '@/agent/model';
 
 // The real spawn, watched, so one test can check the default program without starting it.
 vi.mock('node:child_process', async (importOriginal) => {
@@ -131,6 +132,86 @@ it('returns structured_output, even when it is null or false', async () => {
     reply: 'ask',
   });
   await expect(model(`console.log(JSON.stringify({ structured_output: false }))`).complete(request)).resolves.toBe(false);
+});
+
+/** What `complete` rejected with, as its kind and message. */
+async function failure(claude: ReturnType<typeof createClaudeModel>) {
+  const error = await claude.complete(request).then(
+    () => expect.unreachable('expected a rejection'),
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(ModelError);
+  return { kind: (error as ModelError).kind, message: (error as ModelError).message };
+}
+
+const print = (output: unknown, code = 0) => `console.log(${JSON.stringify(JSON.stringify(output))}); process.exitCode = ${code}`;
+const said = (text: string) => ` (Claude Code said: ${text})`;
+
+it.each([
+  ['the API key is set', createClaudeModel({ env: { ...env, ANTHROPIC_API_KEY: 'x' } }), 'unavailable', CLAUDE_MESSAGES.apiKey],
+  ['the command is missing', createClaudeModel({ env, command: ['whatif-no-such-program'] }), 'unavailable', CLAUDE_MESSAGES.notStarted],
+  ['the time limit passes', model(`setTimeout(() => {}, 5000)`, { timeoutMs: 300 }), 'timeout', CLAUDE_MESSAGES.timeout(300)],
+  ['a failing exit code', model(`process.exit(3)`), 'unavailable', noReply(3)],
+  ['a failing exit code with a reply', model(print({ structured_output: {} }, 3)), 'unavailable', noReply(3)],
+  ['is_error with exit code 0', model(print({ is_error: true, structured_output: {} })), 'unavailable', noReply(0)],
+  [
+    'a signed-out Claude Code',
+    model(print({ is_error: true, subtype: 'success', result: ' Failed to authenticate: sign in again ' }, 1)),
+    'unavailable',
+    noReply(1) + said('Failed to authenticate: sign in again'),
+  ],
+  [
+    'a model that never followed the schema',
+    model(print({ is_error: true, subtype: 'error_max_structured_output_retries' }, 1)),
+    'unusable',
+    noReply(1),
+  ],
+  [
+    'a model that never followed the schema, with exit code 0',
+    model(print({ is_error: true, subtype: 'error_max_structured_output_retries', result: 'gave up' })),
+    'unusable',
+    noReply(0) + said('gave up'),
+  ],
+  ['output that is not JSON', model(`console.log('hi')`), 'unusable', noReply(0)],
+  ['JSON that is not an object', model(`console.log('[1]')`), 'unusable', noReply(0)],
+  ['no structured_output', model(print({ result: 'hi' })), 'unusable', noReply(0)],
+])('says why there is no reply when %s', async (_, claude, kind, message) => {
+  expect(await failure(claude)).toEqual({ kind, message });
+});
+
+it.each([
+  ['missing', { is_error: true }, ''],
+  ['blank', { is_error: true, result: '   ' }, ''],
+  ['not text', { is_error: true, result: { text: 'no' } }, ''],
+  ['longer than 300 characters', { is_error: true, result: `  ${'a'.repeat(299)}bc` }, said(`${'a'.repeat(299)}b`)],
+])('adds what Claude Code said only when its result is text: %s', async (_, output, suffix) => {
+  expect(await failure(model(print(output, 1)))).toEqual({ kind: 'unavailable', message: noReply(1) + suffix });
+});
+
+it.each([
+  ['missing', {}, undefined],
+  ['two models, one of them requested', { modelUsage: { 'claude-haiku-4-5': {}, 'claude-sonnet-5-6': {} } }, 'claude-sonnet-5-6'],
+  ['none with the requested name', { modelUsage: { 'claude-haiku-4-5': {}, 'claude-opus-5-5': {} } }, 'claude-haiku-4-5'],
+  ['empty', { modelUsage: {} }, undefined],
+  ['not an object', { modelUsage: 'sonnet' }, undefined],
+])('reads the version from modelUsage when it is %s', async (_, usage, version) => {
+  const claude = model(print({ structured_output: { a: 1 }, ...usage }));
+  expect(claude.version?.()).toBeUndefined();
+  await expect(claude.complete(request)).resolves.toEqual({ a: 1 });
+  expect(claude.version?.()).toBe(version);
+});
+
+it('keeps the version of the last reply when a later question fails', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'whatif-test-'));
+  temporary.push(folder);
+  const flag = path.join(folder, 'once');
+  const claude = model(`const fs = require('fs');
+    if (fs.existsSync(${JSON.stringify(flag)})) process.exit(1);
+    fs.writeFileSync(${JSON.stringify(flag)}, '');
+    console.log(JSON.stringify({ structured_output: 1, modelUsage: { 'claude-sonnet-5-6': {} } }));`);
+  await claude.complete(request);
+  await expect(claude.complete(request)).rejects.toThrow(noReply(1));
+  expect(claude.version?.()).toBe('claude-sonnet-5-6');
 });
 
 it('never uses --bare', () => {

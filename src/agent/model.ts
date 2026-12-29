@@ -5,10 +5,28 @@ export interface ModelRequest {
   schema: object;
 }
 
+/**
+ * Why a model gave no reply. `unavailable`: it was not reached. `timeout`: it took too long.
+ * `unusable`: it was reached, but its reply could not be read.
+ */
+export type ModelErrorKind = 'unavailable' | 'timeout' | 'unusable';
+
+export class ModelError extends Error {
+  readonly kind: ModelErrorKind;
+
+  constructor(kind: ModelErrorKind, message: string) {
+    super(message);
+    this.name = 'ModelError';
+    this.kind = kind;
+  }
+}
+
 /** The only way WhatIf talks to a model. `complete` returns the parsed reply, which is not checked yet. */
 export interface ModelAdapter {
   name: string;
   complete(request: ModelRequest): Promise<unknown>;
+  /** The exact model version that gave the last reply, when known. */
+  version?(): string | undefined;
 }
 
 /** A recorded reply, or a function of the parsed prompt that returns one. */
