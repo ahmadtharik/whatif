@@ -63,7 +63,8 @@ Two queries match when they mean the same thing after `parseQuery`: the same cha
 | `--model haiku,sonnet,opus` | Which models. The default is `sonnet` |
 | `--times 3` | How many times to ask each question. The default is 1 |
 | `--held-out` | Also run the held-out questions |
-| `--publish` | All 50 questions, three times, on all three models, then write the results page. Cannot be combined with the other options |
+| `--publish` | All 50 questions, three times, on every published model, then write the results page. Cannot be combined with the other options |
+| `--add claude-opus-5-6` | The same for a newer model, added to the published run. Every earlier try is kept. It refuses if the questions or instructions have changed since. Added on Dec 30, 2026 |
 
 - It calls `readQuestion` with the same prompt, schema and adapter as the site, so it measures what a visitor gets, including the second try.
 - It says how many tries it will make before it starts. It asks up to 3 questions at a time.

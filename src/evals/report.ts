@@ -37,6 +37,8 @@ export interface ResultsInput {
   times: number;
   questions: EvalQuestion[];
   tries: Try[];
+  /** Models added after the first run, with the same questions and instructions. */
+  added?: { model: string; date: string }[];
 }
 
 /** What reading the misses on one question found. Kept in `evals/reviews.json`. */
@@ -116,6 +118,12 @@ function scoreTable(summaries: ModelSummary[]): string {
 }
 
 function tooClose(summaries: ModelSummary[]): string[] {
+  const always = summaries.map((s) => s.always);
+  const apart = Math.max(...always) - Math.min(...always);
+  // With many models, one line in place of one for each pair.
+  if (summaries.length > 3 && apart <= TOO_CLOSE) {
+    return [`All ${summaries.length} models are within ${apart} ${apart === 1 ? 'question' : 'questions'} of each other on questions right every time. That is too close to mean much.`];
+  }
   return summaries.flatMap((a, index) =>
     summaries
       .slice(index + 1)
@@ -287,11 +295,15 @@ export function resultsPage(input: ResultsInput, snapshot: Snapshot, reviews?: R
     '# Accuracy by model',
     '',
     `Run on ${date}. ${questions.length} questions, each asked ${times} ${times === 1 ? 'time' : 'times'} on each model, ${tries.length} tries in all. Prompt and schema code: \`${promptCode}\`.`,
+    ...[...new Set((input.added ?? []).map((one) => one.date))].flatMap((day) => {
+      const names = input.added!.filter((one) => one.date === day).map((one) => escape(one.model));
+      return ['', `Added on ${day}, with the same questions and instructions: ${names.join(', ')}.`];
+    }),
     '',
     'This page is generated from `evals/results.json` and the reviews in `evals/reviews.json`. Do not edit it by hand.',
     '',
-    table(['Model', 'Exact version'], summaries.map((s) => [s.model, escape(s.version)])),
-    '',
+    // Published runs name each model by its exact version, so the table would say everything twice.
+    ...(summaries.every((s) => s.model === s.version) ? [] : [table(['Model', 'Exact version'], summaries.map((s) => [s.model, escape(s.version)])), '']),
     '## Score',
     '',
     ...summary(input),

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ModelAdapter, ModelError } from '@/agent/model';
-import { evalCommand, type EvalCommandInput, type ModelName, readOptions } from '@/evals/command';
+import { evalCommand, type EvalCommandInput, PUBLISHED, readOptions } from '@/evals/command';
 import { resultsPage } from '@/evals/report';
 import type { EvalQuestion } from '@/evals/score';
 import { sam } from '@/snapshot/sam';
@@ -14,7 +14,7 @@ const heldOut = new Set(questions.filter((q) => q.set === 'held-out').map((q) =>
 /** A stub that answers every question with its first right answer, and is signed out after `limit` calls. */
 function stub(limit = Infinity, version = '1') {
   const state = { calls: 0, created: 0, asked: [] as string[] };
-  const createModel = (name: ModelName): ModelAdapter => {
+  const createModel = (name: string): ModelAdapter => {
     state.created += 1;
     return {
       name,
@@ -70,8 +70,8 @@ describe('evalCommand options', () => {
     ['--times 1.5', '--times takes a whole number from 1 to 10.'],
     ['--times 11', '--times takes a whole number from 1 to 10.'],
     ['--times x', '--times takes a whole number from 1 to 10.'],
-    ['--model fable', '--model takes haiku, sonnet and opus, separated by commas.'],
-    ['--model sonnet,', '--model takes haiku, sonnet and opus, separated by commas.'],
+    ['--model fable', '--model takes haiku, sonnet, opus or exact versions'],
+    ['--model sonnet,', '--model takes haiku, sonnet, opus or exact versions'],
     ['--model sonnet,haiku,sonnet', '--model lists sonnet twice.'],
     ['--what', 'Unknown option or missing value.'],
     ['--model', 'Unknown option or missing value.'],
@@ -80,6 +80,10 @@ describe('evalCommand options', () => {
     ['--publish --times 2', '--publish cannot be combined with other options.'],
     ['--publish --held-out', '--publish cannot be combined with other options.'],
     ['--publish --model opus', '--publish cannot be combined with other options.'],
+    ['--add sonnet', '--add takes exact versions'],
+    ['--add claude-opus-5-6 --times 2', '--add cannot be combined with other options.'],
+    ['--add claude-opus-5-6 --publish', 'cannot be combined with other options.'],
+    ['--add claude-opus-5-6', 'There is no published run to add to.'],
   ])('%s stops before any model is made', async (args, message) => {
     const r = await go(newFolder(), args);
     expect(r).toMatchObject({ code: 1, created: 0, calls: 0 });
@@ -126,7 +130,7 @@ describe('evalCommand runs', () => {
   it('prints the score and the IDs that were missed', async () => {
     const model = stub();
     const wrong = questions.find((q) => q.set === 'tuning' && q.right.every((a) => a.reply !== 'ask'))!;
-    const createModel = (name: ModelName): ModelAdapter => {
+    const createModel = (name: string): ModelAdapter => {
       const adapter = model.createModel(name);
       return {
         ...adapter,
@@ -243,7 +247,7 @@ describe('evalCommand --publish', () => {
     expect(r.code).toBe(0);
     expect(r.text.split('\n').at(-1)).toBe('Wrote evals/results.md and evals/results.json.');
     const json = JSON.parse(fs.readFileSync(path.join(folder, 'evals', 'results.json'), 'utf8'));
-    expect(json.tries).toHaveLength(450);
+    expect(json.tries).toHaveLength(750);
     expect(json.date).toBe('2026-12-29');
     expect(json.promptCode).toMatch(/^[0-9a-f]{8}$/);
     expect(fs.readFileSync(path.join(folder, 'evals', 'results.md'), 'utf8')).toBe(resultsPage(json, sam));
@@ -263,5 +267,44 @@ describe('evalCommand --publish', () => {
     const folder = newFolder();
     await go(folder, '--held-out --times 3 --model haiku,sonnet,opus');
     expect(fs.existsSync(path.join(folder, 'evals'))).toBe(false);
+  });
+});
+
+describe('evalCommand --add', () => {
+  const NEW = 'claude-opus-9-1';
+  const results = (folder: string) => JSON.parse(fs.readFileSync(path.join(folder, 'evals', 'results.json'), 'utf8'));
+  /** Each model answers as its own exact version, as real ones do. */
+  const exact = () => {
+    const model = stub();
+    return { ...model, createModel: (name: string) => ({ ...model.createModel(name), version: () => name }) };
+  };
+
+  it('asks only the new model, and keeps every earlier try', async () => {
+    const folder = newFolder();
+    await go(folder, '--publish', exact());
+    const before = results(folder);
+    const r = await go(folder, `--add ${NEW}`, exact(), { now: () => Date.UTC(2027, 0, 5) });
+    expect(r).toMatchObject({ code: 0, calls: 151 });
+    const after = results(folder);
+    expect(after.tries.slice(0, 750)).toEqual(before.tries);
+    expect(after.tries.slice(750).every((one: { version: string }) => one.version === NEW)).toBe(true);
+    expect(after.tries).toHaveLength(900);
+    expect(after.date).toBe('2026-12-29');
+    expect(after.added).toEqual([{ model: NEW, date: '2027-01-05' }]);
+    const page = fs.readFileSync(path.join(folder, 'evals', 'results.md'), 'utf8');
+    expect(page).toContain(`Added on 2027-01-05, with the same questions and instructions: ${NEW}.`);
+    expect(page).toContain('All 6 models are within 0 questions of each other');
+  });
+
+  it('refuses a model that is there, and a run with other questions or instructions', async () => {
+    const folder = newFolder();
+    await go(folder, '--publish', exact());
+    const r = await go(folder, `--add ${PUBLISHED[0]}`, exact());
+    expect(r).toMatchObject({ code: 1, calls: 0, text: `${PUBLISHED[0]} is already in the published run.` });
+    const changed = questions.map((q, i) => (i === 0 ? { ...q, note: 'changed' } : q));
+    expect((await go(folder, `--add ${NEW}`, exact(), { questions: changed })).text).toContain('The questions have changed');
+    const file = path.join(folder, 'evals', 'results.json');
+    fs.writeFileSync(file, JSON.stringify({ ...results(folder), promptCode: 'other' }));
+    expect((await go(folder, `--add ${NEW}`, exact())).text).toContain('The instructions have changed');
   });
 });

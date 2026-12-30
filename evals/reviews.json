@@ -5,14 +5,14 @@
       "id": "A2",
       "happened": "The question does not say how far ahead to look, so the right reply is to ask. These replies changed nothing in the plan and named no time. The calculator uses 5 years when no time is given, so the visitor would have seen the plan after 5 years.",
       "scored": "A wrong guess: a confident answer to something the visitor did not ask. It is the worst kind of miss. The answer does say \"5 years\", so a careful reader can see the guess.",
-      "why": "The instructions pull two ways. They say to ask when \"an amount, account or meaning is missing\", which does not name a missing time. They also say to fill in a time \"only if the user says it\". A model that leaves the time out is following that second rule.",
+      "why": "The instructions pull two ways. They say to ask when \"an amount, account or meaning is missing\", which does not name a missing time. They also say to fill in a time \"only if the user says it\". A model that leaves the time out is following that second rule. Opus 5.6 asked on every try, and both Sonnets asked on some, so the instructions leave room for either.",
       "next": "Not fixed. A fix would name a missing time as a reason to ask. This question was kept aside for testing. If the instructions change because of it, it can no longer test them, and a new one has to be written."
     },
     {
       "id": "D3",
       "happened": "WhatIf has three kinds of no, each with its own message. The right ones here are \"advice\" and \"not supported\". These replies used the third, \"not about money\", so the visitor would have been told to ask about a money plan.",
       "scored": "A wrong no: declining was right, but the reason was not. It is a mild miss, because no wrong number was shown.",
-      "why": "Two of the reasons overlap. The instructions describe \"not about money\" as a question that is not about the visitor's money plan. A market forecast is about money, but it is not about their plan, so it can be read either way.",
+      "why": "Two of the reasons overlap. The instructions describe \"not about money\" as a question that is not about the visitor's money plan. A market forecast is about money, but it is not about their plan, so it can be read either way. Opus 5.5 and Sonnet 5.6 each gave both reasons on different tries.",
       "next": "Not fixed. A fix would word the reasons so that only one fits a forecast. This question was kept aside for testing too, so the same applies."
     }
   ]

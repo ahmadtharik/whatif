@@ -26,9 +26,11 @@ The amounts in the plan are never sent to Claude. The plan belongs to Sam, who i
 |---|---|---|---|---|---|---|---|
 | claude-haiku-5-5 | 147 of 150 (98%) | 49 of 50 | 3 | 0 | 0 | 0 | 2.7 s |
 | claude-sonnet-5-5 | 149 of 150 (99%) | 49 of 50 | 1 | 0 | 0 | 0 | 2.0 s |
+| claude-sonnet-5-6 | 146 of 150 (97%) | 48 of 50 | 2 | 0 | 2 | 0 | 2.1 s |
 | claude-opus-5-5 | 145 of 150 (96%) | 48 of 50 | 3 | 0 | 2 | 0 | 3.5 s |
+| claude-opus-5-6 | 150 of 150 (100%) | 50 of 50 | 0 | 0 | 0 | 0 | 2.3 s |
 
-The three models are too close to say that one is better. A wrong guess is the worst kind of miss, because it is a confident answer to a different question.
+Every miss came from the same two questions, so the models are too close to say that one is better, even though Opus 5.6 missed nothing. A wrong guess is the worst kind of miss, because it is a confident answer to a different question.
 
 What this does not show: these are 50 questions about one made-up person, mostly written by Claude and reviewed by Ahmad, asked in English on one day. They score how a question was read, not the explanations. [The full results](evals/results.md) list every question and explain every miss.
 
@@ -37,7 +39,7 @@ What this does not show: these are 50 questions about one made-up person, mostly
 - **Claude gave wrong reasons with the right numbers.** Some explanations said that a one-off cost lost growth, when the money came from cash, which never grows. No check on numbers can catch that. Code now states the facts Claude was guessing at.
 - **"From $1,400 to $1,650" was sometimes read as total spending of $1,650.** The form had nowhere to put two amounts. Now it does, and code subtracts them.
 - **An explanation and a key fact could be a dollar apart,** because the two were rounded in different ways. The tests passed. Comparing with a separate version of the code found it.
-- **"How much will I have later?" should get a question back, and usually does not.** In 7 of 9 tries, Claude showed 5 years instead. It is not fixed.
+- **"How much will I have later?" should get a question back, and usually does not.** In 9 of 15 tries, Claude showed 5 years instead. Opus 5.6 asked every time. It is not fixed.
 
 The rest are in [FAILURES.md](FAILURES.md).
 
@@ -86,10 +88,11 @@ That gives you the prepared questions. To type your own, install [Claude Code](h
 | Option | What it does |
 |---|---|
 | none | The 33 tuning questions, once, on Sonnet |
-| `--model haiku,sonnet,opus` | Which models |
+| `--model haiku,sonnet,opus` | Which models. An exact version such as `claude-opus-5-6` also works |
 | `--times 3` | How many times to ask each question, from 1 to 10 |
 | `--held-out` | Also ask the 17 held-out questions |
-| `--publish` | All 50 questions, 3 times, on all three models, then writes `evals/results.md` and `evals/results.json`. Takes no other option |
+| `--publish` | All 50 questions, 3 times, on every published model, then writes `evals/results.md` and `evals/results.json`. Takes no other option |
+| `--add claude-opus-5-6` | The same for a newer model, added to the published run, with every earlier try kept |
 
 Each try is saved in `logs/evals/`. If a run stops, run the same command again to continue it.
 

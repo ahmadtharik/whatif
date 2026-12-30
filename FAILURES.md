@@ -60,7 +60,7 @@ A test case in the M5 results page ticket used doubled backslashes. They were ha
 
 ## Models show 5 years when "later" has no date (Dec 30, 2026)
 
-"How much will I have later?" should get a question back about when. In the M5 scoring, 7 of 9 tries showed the plan over 5 years instead, which is what WhatIf uses when no time is given. The answer says "5 years", so the guess can be seen. Not fixed. It is a held-out question, so the prompt should not be adjusted to fit it.
+"How much will I have later?" should get a question back about when. In the M5 scoring, 7 of 9 tries showed the plan over 5 years instead, which is what WhatIf uses when no time is given. The answer says "5 years", so the guess can be seen. Not fixed. It is a held-out question, so the prompt should not be adjusted to fit it. Later the same day, Sonnet 5.6 did it in 2 of 3 tries and Opus 5.6 in none.
 
 ## Reasons written by hand were wrong at some slider positions (Dec 30, 2026)
 
