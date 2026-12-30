@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ModelAdapter, ModelError } from '@/agent/model';
-import { evalCommand, type EvalCommandInput, type ModelName } from '@/evals/command';
+import { evalCommand, type EvalCommandInput, type ModelName, readOptions } from '@/evals/command';
 import { resultsPage } from '@/evals/report';
 import type { EvalQuestion } from '@/evals/score';
 import { sam } from '@/snapshot/sam';
@@ -86,6 +86,13 @@ describe('evalCommand options', () => {
     expect(r.text).toContain(message);
   });
 
+  it.each([
+    ['--times 1', 1],
+    ['--times 10', 10],
+  ])('accepts %s', (args, times) => {
+    expect(readOptions(args.split(' '))).toMatchObject({ times });
+  });
+
   it('stops when ANTHROPIC_API_KEY is set, without asking a model', async () => {
     const r = await go(newFolder(), '', stub(), { env: { ANTHROPIC_API_KEY: 'x' } });
     expect(r).toMatchObject({ code: 1, created: 0, calls: 0 });
@@ -159,6 +166,20 @@ describe('evalCommand runs', () => {
     expect(second.text).toContain('Continuing a stopped run. 10 are already done.');
     expect(second.calls).toBe(1 + 23);
     expect(logs(folder)).toHaveLength(1);
+  });
+
+  it('continues the newest of two stopped runs with the same code', async () => {
+    const folder = newFolder();
+    await go(folder, '', stub(11));
+    const [older] = logs(folder);
+    const newer = older.replace(/^\d+/, '0002');
+    const dir = path.join(folder, 'logs', 'evals');
+    fs.writeFileSync(path.join(dir, newer), `${logLines(folder, older).slice(0, 5).join('\n')}\n`);
+    const r = await go(folder, '');
+    expect(r.code).toBe(0);
+    expect(r.text).toContain('Continuing a stopped run. 5 are already done.');
+    expect(logLines(folder, older)).toHaveLength(10);
+    expect(logLines(folder, newer)).toHaveLength(34);
   });
 
   it('asks again a last line cut short by a stop', async () => {
