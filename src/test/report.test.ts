@@ -15,7 +15,12 @@ const question = (id: string, set: EvalQuestion['set'], group: EvalQuestion['gro
   group,
   set,
   question: text,
-  right: group === 'should ask' ? [{ reply: 'ask' }] : [{ reply: 'query', query: RENT }],
+  right:
+    group === 'should ask'
+      ? [{ reply: 'ask' }]
+      : group === 'should decline'
+        ? [{ reply: 'decline', decline: 'advice' }]
+        : [{ reply: 'query', query: RENT }],
 });
 
 const attempt = (model: string, id: string, time: number, outcome: Outcome, result: ReadResult, more: Partial<Try> = {}): Try => ({
@@ -159,6 +164,27 @@ describe('resultsPage', () => {
     expect(misses).toHaveLength(1);
     expect(misses[0][1]).toBe('A \\| b \\[c](d) \\*e\\* \\<script\\>');
     expect(misses[0][5]).toBe('Said no (advice): \\_x\\_ \\`y\\` z');
+  });
+
+  it('names the other groups and misses, and escapes a backslash and a tilde', () => {
+    const questions = [question('C1', 'tuning', 'combined'), question('F1', 'tuning', 'follow-up'), question('D1', 'held-out', 'should decline')];
+    const tries = [
+      attempt('haiku', 'C1', 1, 'wrong-guess', { kind: 'query', input: { changes: 'bad' } }),
+      attempt('haiku', 'F1', 1, 'failed', { kind: 'failed', text: 'x' }),
+      attempt('haiku', 'D1', 1, 'right', no),
+      attempt('haiku', 'D1', 2, 'needless-question', asked('a\\b ~c~')),
+    ];
+    const text = page(questions, tries, 2);
+    expect(rows(text, 'Right answers by group')).toEqual([
+      ['combined', '0 of 1 (0%)'],
+      ['follow-up', '0 of 1 (0%)'],
+      ['should decline', '1 of 2 (50%)'],
+    ]);
+    expect(rows(text, 'Every miss').map((cells) => [cells[0], cells[2], cells[4], cells[5]])).toEqual([
+      ['C1', 'Expenses up $300 a month, 5 years, 6% return', 'Wrong guess', 'A query that does not check'],
+      ['F1', 'Expenses up $300 a month, 5 years, 6% return', 'Failed', 'Nothing usable: x'],
+      ['D1', 'Says no (advice)', 'Needless question', 'Asked: a\\\\b \\~c\\~'],
+    ]);
   });
 
   it('says None. with no misses', () => {
