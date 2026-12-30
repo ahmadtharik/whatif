@@ -185,6 +185,20 @@ function misses(input: ResultsInput, models: string[], snapshot: Snapshot): stri
   return table(['ID', 'Question', 'Expected', 'Model', 'Miss', 'What it gave', 'Times'], rows);
 }
 
+/** One line that says how many tries were right and how many questions the misses came from. */
+function summary({ questions, tries }: ResultsInput): string[] {
+  if (tries.length === 0) return [];
+  const wrong = tries.filter((one) => one.outcome !== 'right');
+  if (wrong.length === 0) return [`All ${tries.length} tries were right.`, ''];
+  const ids = new Set(wrong.map((one) => one.id));
+  const named = questions.filter(({ id }) => ids.has(id)).map(({ question }) => `"${escape(question)}"`);
+  const from = ids.size <= 3 && named.length === ids.size ? `: ${named.join(' and ')}` : '';
+  return [
+    `${share(tries.length - wrong.length, tries.length)} tries were right. The other ${wrong.length} came from ${ids.size} ${ids.size === 1 ? 'question' : 'questions'}${from}. [Why each miss happened](#why-each-miss-happened) explains them.`,
+    '',
+  ];
+}
+
 /** Each missed question with what its review found, in the order of the questions. */
 function reviewed({ date, questions, tries }: ResultsInput, given: Reviews | undefined): string {
   const missed = questions.filter(({ id }) => tries.some((one) => one.id === id && one.outcome !== 'right'));
@@ -280,6 +294,7 @@ export function resultsPage(input: ResultsInput, snapshot: Snapshot, reviews?: R
     '',
     '## Score',
     '',
+    ...summary(input),
     scoreTable(summaries),
     ...(close.length > 0 ? ['', ...close] : []),
     '',
@@ -295,6 +310,16 @@ export function resultsPage(input: ResultsInput, snapshot: Snapshot, reviews?: R
         ['Failed', 'It gave nothing usable, even after a second try.'],
       ],
     ),
+    '',
+    '## Every miss',
+    '',
+    misses(input, models, snapshot),
+    '',
+    '## Why each miss happened',
+    '',
+    'Each miss was compared with the instructions the models were given. The models were not asked why, so each cause is the likely one. No changed instructions were tested.',
+    '',
+    reviewed(input, reviews),
     '',
     '## Tuning questions',
     '',
@@ -320,16 +345,6 @@ export function resultsPage(input: ResultsInput, snapshot: Snapshot, reviews?: R
       ['Model', 'Expected chart', 'Second tries', 'Middle time', 'Slowest time'],
       summaries.map((s) => [s.model, share(s.charts, s.queries), share(s.secondTries, s.tries), seconds(s.middleMs), seconds(s.slowestMs)]),
     ),
-    '',
-    '## Every miss',
-    '',
-    misses(input, models, snapshot),
-    '',
-    '## Why each miss happened',
-    '',
-    'Each miss was compared with the instructions the models were given. The models were not asked why, so each cause is the likely one. No changed instructions were tested.',
-    '',
-    reviewed(input, reviews),
     '',
     '## Right answers with a different chart',
     '',

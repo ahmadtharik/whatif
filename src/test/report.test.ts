@@ -108,12 +108,12 @@ describe('resultsPage', () => {
     expect(headings).toEqual([
       '## Score',
       '## How a try is scored',
+      '## Every miss',
+      '## Why each miss happened',
       '## Tuning questions',
       '## Held-out questions',
       '## Right answers by group',
       '## Charts, second tries and time',
-      '## Every miss',
-      '## Why each miss happened',
       '## Right answers with a different chart',
       '## Questions that needed a second try',
       '## Every question',
@@ -149,6 +149,11 @@ describe('resultsPage', () => {
       ['S1', 'What if my rent goes up $300?', 'Expenses up $300 a month, 5 years, 6% return', 'haiku', 'Needless question', 'Asked: How much?', '1 of 2'],
       ['A1', 'Question A1?', 'Asks a question', 'opus', 'Wrong no', 'Said no (advice): No.', '2 of 2'],
     ]);
+  });
+
+  it('starts with how many were right and where the misses came from', () => {
+    expect(text).toContain('5 of 8 (62%) tries were right. The other 3 came from 2 questions: "What if my rent goes up $300?" and "Question A1?".');
+    expect(page([QUESTIONS[0]], [attempt('haiku', 'S1', 1, 'right', good)], 1)).toContain('All 1 tries were right.');
   });
 
   it('lists other charts, second tries and every question', () => {

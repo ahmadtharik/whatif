@@ -12,6 +12,8 @@ This page is generated from `evals/results.json` and the reviews in `evals/revie
 
 ## Score
 
+441 of 450 (98%) tries were right. The other 9 came from 2 questions: "How much will I have later?" and "Will the market go up next year?". [Why each miss happened](#why-each-miss-happened) explains them.
+
 | Model | Right | Wrong guesses | Needless questions | Wrong noes | Failed | Questions right every time |
 | --- | --- | --- | --- | --- | --- | --- |
 | haiku | 147 of 150 (98%) | 3 of 150 (2%) | 0 of 150 (0%) | 0 of 150 (0%) | 0 of 150 (0%) | 49 of 50 (98%) |
@@ -31,6 +33,43 @@ sonnet and opus are 1 question apart on questions right every time. That is too 
 | Needless question | It asked when the question was already clear. |
 | Wrong no | It said no to a question it should answer, or gave the wrong reason for a no. |
 | Failed | It gave nothing usable, even after a second try. |
+
+## Every miss
+
+| ID | Question | Expected | Model | Miss | What it gave | Times |
+| --- | --- | --- | --- | --- | --- | --- |
+| A2 | How much will I have later? | Asks a question | haiku | Wrong guess | No changes, 5 years, 6% return | 3 of 3 |
+| A2 | How much will I have later? | Asks a question | sonnet | Wrong guess | No changes, 5 years, 6% return | 1 of 3 |
+| A2 | How much will I have later? | Asks a question | opus | Wrong guess | No changes, 5 years, 6% return | 3 of 3 |
+| D3 | Will the market go up next year? | Says no (advice) or Says no (not-supported) | opus | Wrong no | Said no (not-money): WhatIf only answers what-if questions about a money plan. Try one about saving, spending or income. | 2 of 3 |
+
+## Why each miss happened
+
+Each miss was compared with the instructions the models were given. The models were not asked why, so each cause is the likely one. No changed instructions were tested.
+
+### A2: How much will I have later?
+
+Missed in 7 of 9 tries.
+
+**What happened.** The question does not say how far ahead to look, so the right reply is to ask. These replies changed nothing in the plan and named no time. The calculator uses 5 years when no time is given, so the visitor would have seen the plan after 5 years.
+
+**How it was scored.** A wrong guess: a confident answer to something the visitor did not ask. It is the worst kind of miss. The answer does say "5 years", so a careful reader can see the guess.
+
+**Likely cause.** The instructions pull two ways. They say to ask when "an amount, account or meaning is missing", which does not name a missing time. They also say to fill in a time "only if the user says it". A model that leaves the time out is following that second rule.
+
+**What was done.** Not fixed. A fix would name a missing time as a reason to ask. This question was kept aside for testing. If the instructions change because of it, it can no longer test them, and a new one has to be written.
+
+### D3: Will the market go up next year?
+
+Missed in 2 of 9 tries.
+
+**What happened.** WhatIf has three kinds of no, each with its own message. The right ones here are "advice" and "not supported". These replies used the third, "not about money", so the visitor would have been told to ask about a money plan.
+
+**How it was scored.** A wrong no: declining was right, but the reason was not. It is a mild miss, because no wrong number was shown.
+
+**Likely cause.** Two of the reasons overlap. The instructions describe "not about money" as a question that is not about the visitor's money plan. A market forecast is about money, but it is not about their plan, so it can be read either way.
+
+**What was done.** Not fixed. A fix would word the reasons so that only one fits a forecast. This question was kept aside for testing too, so the same applies.
 
 ## Tuning questions
 
@@ -71,43 +110,6 @@ Expected chart counts the right queries that picked the expected chart.
 | haiku | 84 of 93 (90%) | 4 of 150 (2%) | 2.7 s | 7.5 s |
 | sonnet | 83 of 93 (89%) | 3 of 150 (2%) | 2.0 s | 5.7 s |
 | opus | 84 of 93 (90%) | 3 of 150 (2%) | 3.5 s | 10.2 s |
-
-## Every miss
-
-| ID | Question | Expected | Model | Miss | What it gave | Times |
-| --- | --- | --- | --- | --- | --- | --- |
-| A2 | How much will I have later? | Asks a question | haiku | Wrong guess | No changes, 5 years, 6% return | 3 of 3 |
-| A2 | How much will I have later? | Asks a question | sonnet | Wrong guess | No changes, 5 years, 6% return | 1 of 3 |
-| A2 | How much will I have later? | Asks a question | opus | Wrong guess | No changes, 5 years, 6% return | 3 of 3 |
-| D3 | Will the market go up next year? | Says no (advice) or Says no (not-supported) | opus | Wrong no | Said no (not-money): WhatIf only answers what-if questions about a money plan. Try one about saving, spending or income. | 2 of 3 |
-
-## Why each miss happened
-
-Each miss was compared with the instructions the models were given. The models were not asked why, so each cause is the likely one. No changed instructions were tested.
-
-### A2: How much will I have later?
-
-Missed in 7 of 9 tries.
-
-**What happened.** The question does not say how far ahead to look, so the right reply is to ask. These replies changed nothing in the plan and named no time. The calculator uses 5 years when no time is given, so the visitor would have seen the plan after 5 years.
-
-**How it was scored.** A wrong guess: a confident answer to something the visitor did not ask. It is the worst kind of miss. The answer does say "5 years", so a careful reader can see the guess.
-
-**Likely cause.** The instructions pull two ways. They say to ask when "an amount, account or meaning is missing", which does not name a missing time. They also say to fill in a time "only if the user says it". A model that leaves the time out is following that second rule.
-
-**What was done.** Not fixed. A fix would name a missing time as a reason to ask. This question was kept aside for testing. If the instructions change because of it, it can no longer test them, and a new one has to be written.
-
-### D3: Will the market go up next year?
-
-Missed in 2 of 9 tries.
-
-**What happened.** WhatIf has three kinds of no, each with its own message. The right ones here are "advice" and "not supported". These replies used the third, "not about money", so the visitor would have been told to ask about a money plan.
-
-**How it was scored.** A wrong no: declining was right, but the reason was not. It is a mild miss, because no wrong number was shown.
-
-**Likely cause.** Two of the reasons overlap. The instructions describe "not about money" as a question that is not about the visitor's money plan. A market forecast is about money, but it is not about their plan, so it can be read either way.
-
-**What was done.** Not fixed. A fix would word the reasons so that only one fits a forecast. This question was kept aside for testing too, so the same applies.
 
 ## Right answers with a different chart
 
