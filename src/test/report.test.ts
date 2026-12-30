@@ -187,6 +187,20 @@ describe('resultsPage', () => {
     ]);
   });
 
+  it('leaves wrong queries out of the chart counts, joins right answers with or, and keeps tries for unknown IDs', () => {
+    const two: EvalQuestion = { ...question('M1', 'tuning', 'should ask'), right: [{ reply: 'ask' }, { reply: 'decline', decline: 'advice' }] };
+    const tries = [attempt('m', 'M1', 1, 'wrong-guess', good, { chart: true }), attempt('m', 'Z9', 1, 'failed', { kind: 'failed', text: 'boom' })];
+    expect(summarise(tries)[0]).toMatchObject({ queries: 0, charts: 0 });
+    const text = page([two], tries, 1);
+    expect(text).toContain('each asked 1 time on each model');
+    expect(page()).toContain('each asked 2 times on each model');
+    expect(rows(text, 'Charts, second tries and time')[0][1]).toBe('0 of 0');
+    expect(rows(text, 'Every miss')).toEqual([
+      ['M1', 'Question M1?', 'Asks a question or Says no (advice)', 'm', 'Wrong guess', 'Expenses up $300 a month, 5 years, 6% return', '1 of 1'],
+      ['Z9', '(not in the questions)', '', 'm', 'Failed', 'Nothing usable: boom', '1 of 1'],
+    ]);
+  });
+
   it('says None. with no misses', () => {
     const text = page([QUESTIONS[0]], [attempt('haiku', 'S1', 1, 'right', good)], 1);
     expect(text.split('## Every miss\n\n')[1]).toMatch(/^None\.\n/);
@@ -206,5 +220,9 @@ describe('resultsPage', () => {
       expect(text).toContain('## Held-out questions\n\nNone in this run.');
       expect(text).not.toMatch(/NaN|undefined|Infinity/);
     }
+    const empty = page([QUESTIONS[0]], []);
+    expect(empty).toContain('## Score\n\nNone in this run.');
+    expect(empty).toContain('## Tuning questions\n\nNone in this run.');
+    expect(page([], [])).toContain('## Right answers by group\n\nNone in this run.');
   });
 });
