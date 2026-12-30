@@ -5,6 +5,8 @@ const TFSA = 'What if I put an extra $500 a month into my TFSA?';
 const RRSP = 'What if I save $6,000 a year in my RRSP starting in 2 years?';
 
 const box = (page: Page) => page.getByRole('textbox', { name: 'Your question' });
+/** The answers given so far, without the example that is open at the start. */
+const answers = (page: Page) => page.getByRole('log', { name: 'Answers' }).getByRole('article');
 const askButton = (page: Page) => page.getByRole('button', { name: 'Ask', exact: true });
 
 /** Types a question, presses Enter, and returns its card. */
@@ -24,6 +26,7 @@ test('the box is labelled, with the line about what is sent', async ({ page }) =
   await expect(box(page)).toHaveAttribute('maxlength', '500');
   await expect(page.getByText('Claude reads your question and explains the answer. The amounts in the plan are not sent.')).toBeVisible();
   await expect(page.getByText('This demo answers prepared questions only.')).toHaveCount(0);
+  await expect(page.getByText('To type your own question')).toHaveCount(0);
 });
 
 test('a typed answer has the reading, facts, chart and time span, and no slider', async ({ page }) => {
@@ -77,7 +80,7 @@ test('a question back, each decline and a failure are sentences with no chart', 
     await expect(card.getByText(sentence)).toBeVisible();
     await expect(card.locator('figure')).toHaveCount(0);
   }
-  await expect(page.getByRole('article')).toHaveCount(5);
+  await expect(answers(page)).toHaveCount(5);
 });
 
 test('only spaces are not sent, and text that looks like HTML is shown as typed', async ({ page }) => {
@@ -87,7 +90,7 @@ test('only spaces are not sent, and text that looks like HTML is shown as typed'
   });
   await box(page).fill('   ');
   await box(page).press('Enter');
-  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect(answers(page)).toHaveCount(0);
   expect(sent).toBe(0);
 
   const card = await ask(page, '<b>hi</b>');
@@ -104,10 +107,10 @@ test('while waiting the text stays, Ask is off and the wait is announced', async
   await box(page).press('Enter');
   await expect(askButton(page)).toBeDisabled();
   await expect(box(page)).toHaveValue(TFSA);
-  await expect(page.getByRole('status')).toHaveText('Reading your question...');
+  await expect(page.getByRole('region', { name: 'Questions', exact: true }).getByRole('status')).toHaveText('Reading your question...');
   await expect(page.getByRole('article', { name: TFSA })).toBeVisible();
   await expect(askButton(page)).toBeEnabled();
-  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.getByRole('region', { name: 'Questions', exact: true }).getByRole('status')).toHaveText('');
 });
 
 test('a failed request keeps the text, and the next try is answered', async ({ page }) => {
@@ -133,6 +136,9 @@ test('an error status shows its sentence and keeps the text', async ({ page }) =
 
 test('works by keyboard at 375 pixels without scrolling sideways', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
+  // The first link skips the example answer.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await expect(box(page)).toBeFocused();
   await page.keyboard.type(TFSA);

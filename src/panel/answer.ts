@@ -138,6 +138,23 @@ export function describeChart(request: ChartRequest, chart: ChartData, snapshot:
   }
 }
 
+/** A typed question with a reply saved ahead of time. `after` is the ID of the prepared question it follows. */
+export interface SavedQuestion {
+  id: string;
+  text: string;
+  after?: string;
+  answer: Answer;
+}
+
+/** A prepared question's answer at its starting settings, without asking. Never throws. */
+export function openingOutcome(question: Question, snapshot: Snapshot): Outcome {
+  try {
+    return readAnswer({ kind: 'query', input: question.toQuery(question.slider.value) }, snapshot);
+  } catch {
+    return { kind: 'sentence', text: FAILED_SENTENCE };
+  }
+}
+
 /** Asks, then reads the answer. A failing `ask` or calculation becomes a plain sentence. */
 export async function answerQuestion(ask: Ask, question: Question, snapshot: Snapshot): Promise<Outcome> {
   let answer: Answer;
@@ -207,7 +224,7 @@ export function rerun(question: Asked, settings: Settings, snapshot: Snapshot): 
 /** An answer card, as the panel keeps it. */
 export interface Card {
   question: Asked;
-  /** The model's name for a typed question. Unset for a prepared one. */
+  /** The model's name for a typed question, or who gave a saved reply. Unset for a prepared one. */
   readBy?: string;
   /** Null while the answer is being worked out. */
   outcome: Outcome | null;

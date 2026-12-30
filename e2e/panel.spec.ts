@@ -118,7 +118,7 @@ test('the all-in-TFSA question has a table of the room left each month', async (
 test('each new answer comes into view, and changing an older one does not scroll', async ({ page }) => {
   for (const question of QUESTIONS) {
     await ask(page, question);
-    await expect(page.getByRole('heading', { name: question, level: 3 })).toBeInViewport();
+    await expect(page.getByRole('log').getByRole('heading', { name: question, level: 3 })).toBeInViewport();
   }
   const first = page.getByRole('article', { name: extraTfsa });
   await first.getByRole('slider').scrollIntoViewIfNeeded();
@@ -190,7 +190,8 @@ test('every question can be clicked in turn, and earlier answers still work', as
     await expect(answer.getByRole('button', { name: 'Show table' })).toBeVisible();
   }
 
-  const answers = page.getByRole('article');
+  // Not the example answer, which is open at the start.
+  const answers = page.getByRole('log', { name: 'Answers' }).getByRole('article');
   await expect(answers).toHaveCount(8);
   await expect(answers.locator('h3')).toHaveText(QUESTIONS);
 
