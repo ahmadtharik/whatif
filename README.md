@@ -21,6 +21,20 @@ npm run dev
 | `npm run start:test` | Builds and serves the app on `PORT` (default 4173) with sample data and a fake model, which replays recorded readings and explanations. `GET /api/health` answers when it is up |
 | `npm run dev:claude` | Starts the site on `127.0.0.1` with typed questions read by Claude. It uses the Claude plan on this computer, through Claude Code, so install it and sign in first. Sonnet unless `WHATIF_CLAUDE_MODEL` says otherwise |
 
+## Scoring the models
+
+`npm run eval` asks Claude the questions in `evals/questions.json` and prints how many each model read right. It uses the Claude plan on this computer, through Claude Code, so install it and sign in first, and leave `ANTHROPIC_API_KEY` unset. It counts toward the plan's normal limits.
+
+| Option | What it does |
+|---|---|
+| none | The 33 tuning questions, once, on Sonnet |
+| `--model haiku,sonnet,opus` | Which models |
+| `--times 3` | How many times to ask each question, from 1 to 10 |
+| `--held-out` | Also ask the 17 held-out questions |
+| `--publish` | All 50 questions, 3 times, on all three models, then writes `evals/results.md` and `evals/results.json`. Takes no other option |
+
+Each try is saved in `logs/evals/`. If a run stops, run the same command again to continue it.
+
 ## Where things are
 
 | Folder | Job |
