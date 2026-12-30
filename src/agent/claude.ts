@@ -118,7 +118,8 @@ export function createClaudeModel({
         try {
           const cwd = claudeFolder();
           fs.mkdirSync(cwd, { recursive: true });
-          child = spawn(command[0], [...command.slice(1), ...claudeArguments(model, request)], {
+          // The comment stops the build from packing the whole project with the server.
+          child = spawn(/* turbopackIgnore: true */ command[0], [...command.slice(1), ...claudeArguments(model, request)], {
             cwd,
             env,
             shell: false,
