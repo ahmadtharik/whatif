@@ -96,6 +96,9 @@ test('a declined question has no button', async ({ page }) => {
 
 test('at 375 pixels it opens by keyboard, keeps its label and scrolls inside', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
+  // The first link skips the example answer.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await page.keyboard.type(TFSA);
   await page.keyboard.press('Enter');

@@ -10,20 +10,24 @@ import {
   chartTable,
   explainAnswer,
   followUp,
+  openingOutcome,
   rerun,
   type Ask,
   type Asked,
   type Card,
   type Explain,
+  type Explanation,
   type Outcome,
+  type SavedQuestion,
   type Settings,
   type Typed,
 } from './answer.ts';
 import { Chart } from './Chart.tsx';
 import { formatCents } from './format.ts';
+import { PlanFigures } from './PlanFigures.tsx';
 import type { Question } from './types.ts';
 
-export type { Answer, Ask, Explain, Explanation, Typed, TypedRequest } from './answer.ts';
+export type { Answer, Ask, Explain, Explanation, SavedQuestion, Typed, TypedRequest } from './answer.ts';
 
 interface Props {
   snapshot: Snapshot;
@@ -33,16 +37,38 @@ interface Props {
   typed?: Typed;
   /** Explanations, only when a model is on. */
   explain?: Explain;
+  /** The plan's figures, shown first under this title, with a line about whose they are. */
+  plan?: { title: string; about: ReactNode };
+  /** A prepared question that is already answered when the page opens. */
+  opening?: Question;
+  /** Typed questions with replies saved ahead of time, and a line that says where they come from. */
+  saved?: { questions: SavedQuestion[]; by: string; about: ReactNode };
+  /** The explanation of a prepared question at its starting settings, written ahead of time. For when no model is on. */
+  written?: (question: Question) => Explanation | undefined;
 }
 
 interface Entry extends Card {
   id: number;
+  /** Set when the reply was saved ahead of time: who gave it. */
+  savedBy?: string;
+  /** The explanation written ahead of time. Shown only at the starting settings. */
+  written?: Explanation;
 }
 
-const MAX_TEXT = 500;
+/** The ID of the answer that is open at the start. The others count from 0. */
+const OPENING = -1;
 
-export function WhatIfPanel({ snapshot, questions, ask, typed, explain }: Props) {
-  const [entries, setEntries] = useState<Entry[]>([]);
+const MAX_TEXT = 500;
+const QUESTION_BUTTON =
+  'rounded-lg border border-slate-400 bg-white px-3 py-2 text-left hover:border-blue-700 hover:bg-blue-50';
+
+export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, opening, saved, written }: Props) {
+  const [all, setEntries] = useState<Entry[]>(() =>
+    opening ? [{ id: OPENING, question: opening, outcome: openingOutcome(opening, snapshot), written: written?.(opening) }] : [],
+  );
+  // The open answer is an example, so it is not what a typed question follows, and it does not scroll into view.
+  const example = all.find((entry) => entry.id === OPENING);
+  const entries = useMemo(() => all.filter((entry) => entry.id !== OPENING), [all]);
   const [text, setText] = useState('');
   const [reading, setReading] = useState(false);
   // True after `Start over`, until a question is answered: the next typed question is sent alone.
@@ -51,6 +77,8 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain }: Props)
   const textId = useId();
   const noteId = useId();
   const followId = useId();
+  const exampleId = useId();
+  const savedId = useId();
   const box = useRef<HTMLInputElement>(null);
   const answers = useRef<HTMLDivElement>(null);
   const follows = useMemo(() => (alone ? null : followUp(entries, snapshot)), [alone, entries, snapshot]);
@@ -99,10 +127,21 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain }: Props)
 
   async function choose(question: Question) {
     const id = nextId.current++;
-    setEntries((list) => [...list, { id, question, outcome: null }]);
+    setEntries((list) => [...list, { id, question, outcome: null, written: written?.(question) }]);
     setAlone(false);
     const outcome = await answerQuestion(ask, question, snapshot);
     setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, outcome } : entry)));
+  }
+
+  /** Shows a saved reply. A follow-up comes after the prepared question it follows, so both are shown. */
+  async function chooseSaved(by: string, { text: asked, after, answer }: SavedQuestion) {
+    const before = after === undefined ? undefined : questions.find((question) => question.id === after);
+    if (before) await choose(before);
+    const id = nextId.current++;
+    const { question, outcome } = await answerTyped({ modelName: by, ask: async () => answer }, asked, snapshot);
+    const back = answer.kind === 'ask' ? { ask: answer.text } : undefined;
+    setEntries((list) => [...list, { id, question, readBy: `${by}, saved reply`, savedBy: by, outcome, back }]);
+    setAlone(false);
   }
 
   /**
@@ -130,101 +169,145 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain }: Props)
 
   const { annualReturn, yearlyTfsaRoom } = DEFAULT_ASSUMPTIONS;
 
+  const card = (entry: Entry) => (
+    <AnswerCard
+      key={entry.id}
+      entry={entry}
+      snapshot={snapshot}
+      onSettings={(settings) => setSettings(entry.id, settings)}
+      onExplain={explain && ((query) => explainCard(explain, entry.id, entry.question.text, query))}
+      modelName={typed?.modelName}
+    />
+  );
+
   return (
-    <div className="mt-6 space-y-6">
-      <section aria-labelledby="questions-heading">
-        <h2 id="questions-heading" className="text-lg font-semibold">
-          Questions
-        </h2>
-        {typed && (
-          <form
-            className="mt-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void send(typed);
-            }}
-          >
-            {follows && (
-              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p id={followId} className="min-w-0 break-words">
-                  {follows.line}
-                </p>
-                <button
-                  type="button"
-                  onClick={startOver}
-                  className="rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
-                >
-                  Start over
-                </button>
-              </div>
-            )}
-            <label htmlFor={textId} className="block font-medium">
-              Your question
-            </label>
-            <div className="mt-1 flex flex-wrap gap-2">
-              <input
-                ref={box}
-                id={textId}
-                type="text"
-                value={text}
-                maxLength={MAX_TEXT}
-                aria-describedby={follows ? `${followId} ${noteId}` : noteId}
-                onChange={(event) => setText(event.target.value)}
-                className="min-w-0 flex-1 basis-60 rounded border border-slate-500 bg-white px-3 py-2"
-              />
-              <button
-                type="submit"
-                disabled={reading}
-                className="rounded border border-slate-500 bg-white px-4 py-2 hover:bg-slate-100 disabled:opacity-50"
-              >
-                Ask
-              </button>
-            </div>
-            <p id={noteId} className="mt-1 text-sm text-slate-700">
-              {explain
-                ? 'Claude reads your question and explains the answer. The amounts in the plan are not sent.'
-                : 'Claude reads your question. The amounts in the plan are not sent.'}
-            </p>
-            <p role="status" className="mt-1">
-              {reading ? 'Reading your question...' : ''}
-            </p>
-          </form>
+    <div className="mt-6">
+      {plan && <PlanFigures snapshot={snapshot} title={plan.title} about={plan.about} />}
+      {/* On a wide screen the questions sit beside the answers. The last row takes up any height left over. */}
+      <div
+        className={`mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] ${example ? 'lg:grid-rows-[auto_auto_1fr]' : 'lg:grid-rows-[auto_1fr]'}`}
+      >
+        {example && (
+          <section aria-labelledby={exampleId} className="min-w-0">
+            <h2 id={exampleId} className="text-lg font-semibold">
+              An example answer
+            </h2>
+            <div className="mt-3">{card(example)}</div>
+          </section>
         )}
-        <p className="mt-1">
-          {typed ? 'Or pick a prepared question.' : 'This demo answers prepared questions only. Pick one to see the answer.'}
-        </p>
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {questions.map((question) => (
-            <li key={question.id}>
-              <button
-                type="button"
-                onClick={() => void choose(question)}
-                className="rounded border border-slate-500 bg-white px-3 py-2 text-left hover:bg-slate-100"
+
+        <div className={`min-w-0 space-y-8 lg:col-start-2 lg:row-start-1 ${example ? 'lg:row-span-3' : 'lg:row-span-2'}`}>
+          <section aria-labelledby="questions-heading">
+            <h2 id="questions-heading" className="text-lg font-semibold">
+              Questions
+            </h2>
+            {typed && (
+              <form
+                className="mt-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void send(typed);
+                }}
               >
-                {question.text}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+                {follows && (
+                  <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p id={followId} className="min-w-0 break-words">
+                      {follows.line}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={startOver}
+                      className="rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+                    >
+                      Start over
+                    </button>
+                  </div>
+                )}
+                <label htmlFor={textId} className="block font-medium">
+                  Your question
+                </label>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  <input
+                    ref={box}
+                    id={textId}
+                    type="text"
+                    value={text}
+                    maxLength={MAX_TEXT}
+                    aria-describedby={follows ? `${followId} ${noteId}` : noteId}
+                    onChange={(event) => setText(event.target.value)}
+                    className="min-w-0 flex-1 basis-60 rounded border border-slate-500 bg-white px-3 py-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={reading}
+                    className="rounded border border-slate-500 bg-white px-4 py-2 hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    Ask
+                  </button>
+                </div>
+                <p id={noteId} className="mt-1 text-sm text-slate-700">
+                  {explain
+                    ? 'Claude reads your question and explains the answer. The amounts in the plan are not sent.'
+                    : 'Claude reads your question. The amounts in the plan are not sent.'}
+                </p>
+                <p role="status" className="mt-1">
+                  {reading ? 'Reading your question...' : ''}
+                </p>
+              </form>
+            )}
+            <p className="mt-1">
+              {typed ? 'Or pick a prepared question.' : 'This demo answers prepared questions only. Pick one to see the answer.'}
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {questions.map((question) => (
+                <li key={question.id}>
+                  <button type="button" onClick={() => void choose(question)} className={QUESTION_BUTTON}>
+                    {question.text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-      <p className="text-sm text-slate-700">
-        Unless a question says otherwise, this assumes a {formatPercent(annualReturn)} yearly return, 0% on cash and{' '}
-        {formatDollars(yearlyTfsaRoom)} of new TFSA room each January. It leaves out income tax, RRSP refunds,
-        inflation and currency conversion. Not financial advice.
-      </p>
+          {saved && (
+            <section aria-labelledby={savedId}>
+              <h2 id={savedId} className="text-lg font-semibold">
+                Typed questions, already answered
+              </h2>
+              <div className="mt-1">{saved.about}</div>
+              <ul className="mt-3 space-y-2">
+                {saved.questions.map((question) => {
+                  const before = questions.find(({ id }) => id === question.after);
+                  return (
+                    <li key={question.id}>
+                      {before && <p className="mb-1 text-sm text-slate-700">After &quot;{before.text}&quot;:</p>}
+                      <button type="button" onClick={() => void chooseSaved(saved.by, question)} className={QUESTION_BUTTON}>
+                        {question.text}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
-      <div ref={answers} role="log" aria-live="polite" aria-label="Answers" className="space-y-6">
-        {entries.map((entry) => (
-          <AnswerCard
-            key={entry.id}
-            entry={entry}
-            snapshot={snapshot}
-            onSettings={(settings) => setSettings(entry.id, settings)}
-            onExplain={explain && ((query) => explainCard(explain, entry.id, entry.question.text, query))}
-            modelName={typed?.modelName}
-          />
-        ))}
+          <p className="text-sm text-slate-700">
+            Unless a question says otherwise, this assumes a {formatPercent(annualReturn)} yearly return, 0% on cash and{' '}
+            {formatDollars(yearlyTfsaRoom)} of new TFSA room each January. It leaves out income tax, RRSP refunds,
+            inflation and currency conversion. Not financial advice.
+          </p>
+        </div>
+
+        <div className={`min-w-0 lg:col-start-1 ${example ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
+          <div ref={answers} role="log" aria-live="polite" aria-label="Answers" className="space-y-6">
+            {entries.map(card)}
+          </div>
+          {entries.length > 0 && (
+            <p className="mt-4">
+              <a href="#questions-heading">Back to the questions</a>
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -258,17 +341,23 @@ export function AnswerCard({
     () => (settings === null ? first : rerun(question, settings, snapshot)),
     [settings, first, question, snapshot],
   );
-  const { explanation } = entry;
+  // One written ahead of time holds only at the settings it was written for, so it comes back with them.
+  const atStart =
+    first?.kind === 'result' &&
+    (settings === null || (settings.value === question.slider?.value && settings.months === first.months));
+  const ahead = entry.explanation === undefined && atStart ? entry.written : undefined;
+  const explanation = entry.explanation ?? ahead;
   // None shown and none being written, so the Explain button is there.
   const noExplanation = explanation === undefined || (explanation !== 'writing' && explanation.kind === 'none');
   const current: Settings | null =
     settings ?? (first?.kind === 'result' ? { value: question.slider?.value ?? 0, months: first.months } : null);
 
   return (
-    <article aria-labelledby={headingId} className="min-w-0 scroll-my-4 rounded border border-slate-300 p-4">
-      <h3 id={headingId} className="font-semibold">
+    <article aria-labelledby={headingId} className="min-w-0 scroll-my-4 rounded-lg border border-slate-300 bg-white p-4 sm:p-5">
+      <h3 id={headingId} className="text-lg font-semibold">
         {question.text}
       </h3>
+      {entry.savedBy && <p className="mt-1 text-sm text-slate-700">Saved reply from {entry.savedBy}</p>}
       {outcome === null && <p className="mt-2">Working it out...</p>}
       {outcome?.kind === 'sentence' && <p className="mt-2">{outcome.text}</p>}
       {outcome?.kind === 'result' && (
@@ -276,7 +365,10 @@ export function AnswerCard({
           <p className="mt-2">{outcome.reading}</p>
           <div ref={explanationBox} tabIndex={-1}>
             {explanation !== undefined && (
-              <ExplanationText explanation={explanation} writtenBy={entry.readBy ?? modelName ?? 'Claude'} />
+              <ExplanationText
+                explanation={explanation}
+                credit={ahead ? 'Written ahead of time by Claude' : `Written by ${entry.readBy ?? modelName ?? 'Claude'}`}
+              />
             )}
             {onExplain && noExplanation && (
               <button
@@ -328,13 +420,13 @@ export function AnswerCard({
 }
 
 /** The explanation as plain text, with who wrote it. The answers are a live region, so this is announced. */
-function ExplanationText({ explanation, writtenBy }: { explanation: NonNullable<Card['explanation']>; writtenBy: string }) {
+function ExplanationText({ explanation, credit }: { explanation: NonNullable<Card['explanation']>; credit: string }) {
   if (explanation === 'writing') return <p className="mt-2 text-slate-700">Writing an explanation...</p>;
   if (explanation.kind === 'none') return <p className="mt-2 text-slate-700">No explanation this time.</p>;
   return (
     <div className="mt-2">
       <p className="break-words">{explanation.text}</p>
-      <p className="mt-1 text-sm text-slate-700">Written by {writtenBy}. The numbers come from the calculator.</p>
+      <p className="mt-1 text-sm text-slate-700">{credit}. The numbers come from the calculator.</p>
     </div>
   );
 }

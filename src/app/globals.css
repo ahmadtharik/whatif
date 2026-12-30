@@ -5,3 +5,13 @@
   outline: 3px solid #1d4ed8;
   outline-offset: 2px;
 }
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900;
+  }
+
+  a {
+    @apply text-blue-700 underline underline-offset-2 hover:text-blue-900;
+  }
+}

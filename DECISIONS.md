@@ -97,3 +97,15 @@ When an explanation gives a wrong reason, the fix is to have the calculator work
 ## Both missed questions keep their expected answers (Dec 30, 2026)
 
 In the M5 scoring, the models missed two questions: "How much will I have later?" and, on Opus only, "Will the market go up next year?". Both answers they gave could be defended. The expected answers were agreed before the run, so they stay as they are and the misses count. Changing them after seeing the results would make the score mean less.
+
+## The demo shows saved replies from the test run (Dec 30, 2026)
+
+Visitors cannot type their own questions, because that would need paid access to a model. Without something in its place, the demo would never show WhatIf reading plain English. It now has five typed questions with the replies Claude gave in the published M5 run, and says they are saved and picked. The other option was a video alone, which nobody can try. A test fails if the replies stop matching the results file.
+
+## Explanations in the demo are written ahead of time (Dec 30, 2026)
+
+Claude wrote one for each prepared question, and each was read by hand. Of the first eight, one gave a wrong reason (it said higher rent is paid from cash) and two read badly, so Claude was asked for those three again. The words were never edited. An explanation shows only at the settings it was written for, because moving the slider can make its reason wrong.
+
+## The questions sit beside the answers on a wide screen (Dec 30, 2026)
+
+The spec lists the page from top to bottom, with an open answer before the questions. On a computer that would push the questions below the first screen, so they are in a second column. A phone keeps the order in the spec. A "Skip to the questions" link lets a keyboard pass the open answer.
