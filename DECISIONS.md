@@ -135,3 +135,7 @@ The results page said what each model got wrong, but not why. Each missed questi
 ## Newer models are added beside the old ones (Dec 30, 2026)
 
 Sonnet 5.6 and Opus 5.6 were asked the same 50 questions, 3 times each, with the same instructions. They sit beside the 5.5 models, whose tries were kept as they were, so the versions can be compared. `npm run eval -- --add` does this, and refuses if the questions or instructions have changed. Opus 5.6 missed nothing. Sonnet 5.6 missed the same two questions as the others. The demo still shows Sonnet 5.5's saved replies.
+
+## The demo video is recorded by a script (Dec 30, 2026)
+
+The plan was for Ahmad to record it by hand. A script now clicks through the live site, and types two questions to real Claude on this computer, while Chrome is filmed. The page is enlarged to 150% before filming, not afterwards, so the text is sharp at 1920 x 1080. Captions say which parts are the prepared demo and which are live, and that the waits are shortened. The file is attached through GitHub and is not in git. The site links to it in the README, where it plays in the page.

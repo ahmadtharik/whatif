@@ -6,6 +6,12 @@ Ask a money question in plain English and get real numbers, with a chart built f
 
 ![A chart of a plan with a four-day week from July 2027. Its total ends well below the current plan.](src/app/opengraph-image.png)
 
+## Watch it in 60 seconds
+
+https://github.com/user-attachments/assets/58feffc4-edec-4deb-97d6-3ae876fc1f94
+
+The video has captions and no sound. Most of it is the public demo. The typed questions are answered by real Claude on my computer, with the waits shortened.
+
 ## How it works
 
 You ask, "What if my rent goes from $1,400 to $1,900?"

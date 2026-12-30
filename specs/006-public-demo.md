@@ -89,7 +89,7 @@ Every number in it comes from a run, and a test compares the results table with 
 
 ### The video
 
-60 seconds or less, recorded by Ahmad on this computer with real Claude, from a shot list and script written for him.
+60 seconds or less, from a shot list. Changed on Dec 30, 2026: a script records it, mostly from the live site, with the typed questions on this computer with real Claude. The final order differs a little from this table.
 
 | Seconds | On screen |
 |---|---|
@@ -112,7 +112,7 @@ Every number in it comes from a run, and a test compares the results table with 
 | The page, saved replies, explanations, README, picture, shot list and script | Built by hand, not by Foreman, as HANDOFF.md says |
 | Sign in to Vercel and let it read this repo | Ahmad |
 | Set up the project and check the live site | Built by hand, with Ahmad's yes before it goes public |
-| Record the video | Ahmad |
+| Record the video | By a script, with Ahmad's yes before it goes public |
 | Attach the video and finish the README | Built by hand |
 | Find one person to try it | Ahmad |
 
