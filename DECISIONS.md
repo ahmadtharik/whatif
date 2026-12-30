@@ -109,3 +109,7 @@ Claude wrote one for each prepared question, and each was read by hand. Of the f
 ## The questions sit beside the answers on a wide screen (Dec 30, 2026)
 
 The spec lists the page from top to bottom, with an open answer before the questions. On a computer that would push the questions below the first screen, so they are in a second column. A phone keeps the order in the spec. A "Skip to the questions" link lets a keyboard pass the open answer.
+
+## The demo runs on Vercel's free plan (Dec 30, 2026)
+
+The Investment Planner already runs there, it is made for Next.js, and the free plan cannot create a bill. GitHub Pages was the other free option, but it cannot run the small server the site uses, so there would have been two setups. Only `main` is published, which `vercel.json` sets. No key or model setting is stored there, so typed questions stay off.
