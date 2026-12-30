@@ -53,3 +53,11 @@ The ticket said to work out the difference from rounded totals. The key facts ro
 ## Claude gave wrong reasons with the right numbers (Dec 25, 2026)
 
 Some explanations said a one-off cost lost growth, or left out the money from full accounts when saying how cash recovered. Every number was right, so no check could refuse them. Found by reading the explanations. Code now states both facts, so Claude does not have to guess. Others may remain.
+
+## A test command came out garbled when typed (Dec 30, 2026)
+
+A test case in the M5 results page ticket used doubled backslashes. They were halved when the reviewer typed the command, so it printed the wrong thing although the page was right. The reviewer wrote "pass (see note)", Foreman accepts only a plain "pass", and the review was rejected. Fixed by building the backslash inside the command. Next time, leave backslashes out of commands in tickets.
+
+## Models show 5 years when "later" has no date (Dec 30, 2026)
+
+"How much will I have later?" should get a question back about when. In the M5 scoring, 7 of 9 tries showed the plan over 5 years instead, which is what WhatIf uses when no time is given. The answer says "5 years", so the guess can be seen. Not fixed. It is a held-out question, so the prompt should not be adjusted to fit it.

@@ -129,6 +129,16 @@ describe('runEval', () => {
     expect(result.tries.map((t) => t.ms)).toEqual([10, 10, 10]);
   });
 
+  it('leaves the time of a try that was not reached out of the time it records', async () => {
+    let clock = 0;
+    const slowThenFast = model('m', (n) => {
+      clock += n === 1 ? 5000 : 200;
+      return n === 1 ? down() : ask();
+    });
+    const { result } = await run({ questions: [Q('X1')], models: [slowThenFast], now: () => clock });
+    expect(result.tries.map((t) => t.ms)).toEqual([200]);
+  });
+
   it('stops without a score when the model is not reached twice', async () => {
     const m = model('a', (n) => (n > 1 ? down() : ask()));
     const { result, saved } = await run({ questions: three, models: [m] });

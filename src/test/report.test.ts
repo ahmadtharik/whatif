@@ -96,6 +96,7 @@ describe('summarise', () => {
     expect(times(700).middleMs).toBe(700);
     expect(times(700, 400).middleMs).toBe(550);
     expect(times(900, 100, 300)).toMatchObject({ middleMs: 300, slowestMs: 900 });
+    expect(times(10000, 9000, 2000).middleMs).toBe(9000);
   });
 });
 
@@ -213,6 +214,7 @@ describe('resultsPage', () => {
       ids.map((id, index) => attempt(model, id, 1, index < right ? 'right' : 'wrong-guess', index < right ? good : asked()));
     expect(page(questions, [...all('a', 5), ...all('b', 0)], 1)).toContain('a and b are 5 questions apart');
     expect(page(questions, [...all('a', 6), ...all('b', 0)], 1)).not.toContain('too close');
+    expect(page(questions, [...all('a', 6), ...all('b', 5)], 1)).toContain('a and b are 1 question apart');
   });
 
   it('works with tuning questions only, and with no tries', () => {
@@ -220,6 +222,7 @@ describe('resultsPage', () => {
       expect(text).toContain('## Held-out questions\n\nNone in this run.');
       expect(text).not.toMatch(/NaN|undefined|Infinity/);
     }
+    expect(rows(page([QUESTIONS[0]], TRIES.filter((one) => one.id === 'S1')), 'Tuning questions')).toHaveLength(2);
     const empty = page([QUESTIONS[0]], []);
     expect(empty).toContain('## Score\n\nNone in this run.');
     expect(empty).toContain('## Tuning questions\n\nNone in this run.');

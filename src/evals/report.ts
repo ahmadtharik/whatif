@@ -102,10 +102,11 @@ function tooClose(summaries: ModelSummary[]): string[] {
   return summaries.flatMap((a, index) =>
     summaries
       .slice(index + 1)
-      .filter((b) => Math.abs(a.always - b.always) <= TOO_CLOSE)
+      .map((b) => ({ b, apart: Math.abs(a.always - b.always) }))
+      .filter(({ apart }) => apart <= TOO_CLOSE)
       .map(
-        (b) =>
-          `${a.model} and ${b.model} are ${Math.abs(a.always - b.always)} questions apart on questions right every time. That is too close to mean much.`,
+        ({ b, apart }) =>
+          `${a.model} and ${b.model} are ${apart} ${apart === 1 ? 'question' : 'questions'} apart on questions right every time. That is too close to mean much.`,
       ),
   );
 }
