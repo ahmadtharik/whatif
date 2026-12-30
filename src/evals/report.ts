@@ -1,0 +1,239 @@
+import { describeQuery } from '../core/describe.ts';
+import { parseQuery } from '../core/query.ts';
+import type { Snapshot } from '../core/types.ts';
+import type { ReadResult } from '../agent/read.ts';
+import type { Try } from './run.ts';
+import { type EvalQuestion, type Outcome, type RightAnswer, toQuery } from './score.ts';
+
+const OUTCOMES: Outcome[] = ['right', 'wrong-guess', 'needless-question', 'wrong-no', 'failed'];
+const MISS: Record<Exclude<Outcome, 'right'>, string> = {
+  'wrong-guess': 'Wrong guess',
+  'needless-question': 'Needless question',
+  'wrong-no': 'Wrong no',
+  failed: 'Failed',
+};
+const GROUPS: EvalQuestion['group'][] = ['simple', 'combined', 'follow-up', 'should ask', 'should decline'];
+/** Models whose "right every time" counts are this close or closer are too close to mean much. */
+const TOO_CLOSE = 5;
+
+/** The totals for one model. `always` counts questions right on every try; `queries` counts right queries. */
+export interface ModelSummary {
+  model: string;
+  version: string;
+  tries: number;
+  counts: Record<Outcome, number>;
+  questions: number;
+  always: number;
+  queries: number;
+  charts: number;
+  secondTries: number;
+  middleMs: number;
+  slowestMs: number;
+}
+
+export interface ResultsInput {
+  date: string;
+  promptCode: string;
+  times: number;
+  questions: EvalQuestion[];
+  tries: Try[];
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+}
+
+/** One summary per model, in the order the models first appear. */
+export function summarise(tries: Try[]): ModelSummary[] {
+  const byModel = new Map<string, Try[]>();
+  for (const one of tries) byModel.set(one.model, [...(byModel.get(one.model) ?? []), one]);
+  return [...byModel].map(([model, own]) => {
+    const counts = Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 0])) as Record<Outcome, number>;
+    for (const one of own) counts[one.outcome] += 1;
+    const ids = [...new Set(own.map((one) => one.id))];
+    const rightQueries = own.filter((one) => one.outcome === 'right' && one.result.kind === 'query');
+    return {
+      model,
+      version: own[0].version,
+      tries: own.length,
+      counts,
+      questions: ids.length,
+      always: ids.filter((id) => own.every((one) => one.id !== id || one.outcome === 'right')).length,
+      queries: rightQueries.length,
+      charts: rightQueries.filter((one) => one.chart === true).length,
+      secondTries: own.filter((one) => one.secondTry).length,
+      middleMs: median(own.map((one) => one.ms)),
+      slowestMs: Math.max(...own.map((one) => one.ms)),
+    };
+  });
+}
+
+/** Counts before percents, such as `141 of 150 (94%)`. Rounded down, so only a perfect score says 100%. */
+export function share(part: number, whole: number): string {
+  if (whole === 0) return `${part} of 0`;
+  return `${part} of ${whole} (${Math.floor((part * 100) / whole)}%)`;
+}
+
+/** Text that shows as typed in a Markdown table cell. */
+function escape(text: string): string {
+  return text.replace(/\s+/g, ' ').replace(/[\\`*_[<>|~]/g, (char) => `\\${char}`);
+}
+
+const row = (cells: (string | number)[]) => `| ${cells.join(' | ')} |`;
+const table = (head: string[], rows: (string | number)[][]) =>
+  [row(head), row(head.map(() => '---')), ...rows.map(row)].join('\n');
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+function scoreTable(summaries: ModelSummary[]): string {
+  if (summaries.length === 0) return 'None in this run.';
+  return table(
+    ['Model', 'Right', 'Wrong guesses', 'Needless questions', 'Wrong noes', 'Failed', 'Questions right every time'],
+    summaries.map((s) => [
+      s.model,
+      ...OUTCOMES.map((outcome) => share(s.counts[outcome], s.tries)),
+      share(s.always, s.questions),
+    ]),
+  );
+}
+
+function tooClose(summaries: ModelSummary[]): string[] {
+  return summaries.flatMap((a, index) =>
+    summaries
+      .slice(index + 1)
+      .filter((b) => Math.abs(a.always - b.always) <= TOO_CLOSE)
+      .map(
+        (b) =>
+          `${a.model} and ${b.model} are ${Math.abs(a.always - b.always)} questions apart on questions right every time. That is too close to mean much.`,
+      ),
+  );
+}
+
+function expected(answer: RightAnswer, snapshot: Snapshot): string {
+  switch (answer.reply) {
+    case 'query':
+      return describeQuery(toQuery(answer.query, snapshot), snapshot);
+    case 'ask':
+      return 'Asks a question';
+    case 'decline':
+      return `Says no (${answer.decline})`;
+  }
+}
+
+function gave(result: ReadResult, snapshot: Snapshot): string {
+  switch (result.kind) {
+    case 'query': {
+      const parsed = parseQuery(result.input, snapshot);
+      return parsed.ok ? describeQuery(parsed.query, snapshot) : 'A query that does not check';
+    }
+    case 'ask':
+      return `Asked: ${result.text}`;
+    case 'decline':
+      return `Said no (${result.reason}): ${result.text}`;
+    case 'failed':
+      return `Nothing usable: ${result.text}`;
+  }
+}
+
+function misses(input: ResultsInput, models: string[], snapshot: Snapshot): string {
+  const byId = new Map(input.questions.map((question) => [question.id, question]));
+  const ids = [...new Set([...input.questions.map((question) => question.id), ...input.tries.map((one) => one.id)])];
+  const rows = ids.flatMap((id) =>
+    models.flatMap((model) => {
+      const own = input.tries.filter((one) => one.id === id && one.model === model);
+      const grouped = new Map<string, { outcome: Outcome; text: string; count: number }>();
+      for (const one of own) {
+        if (one.outcome === 'right') continue;
+        const text = gave(one.result, snapshot);
+        const key = JSON.stringify([one.outcome, text]);
+        const seen = grouped.get(key) ?? { outcome: one.outcome, text, count: 0 };
+        grouped.set(key, { ...seen, count: seen.count + 1 });
+      }
+      const question = byId.get(id);
+      const want = question ? question.right.map((answer) => expected(answer, snapshot)).join(' or ') : '';
+      return [...grouped.values()].map((miss) => [
+        escape(id),
+        escape(question?.question ?? '(not in the questions)'),
+        escape(want),
+        model,
+        MISS[miss.outcome as Exclude<Outcome, 'right'>],
+        escape(miss.text),
+        `${miss.count} of ${own.length}`,
+      ]);
+    }),
+  );
+  if (rows.length === 0) return 'None.';
+  return table(['ID', 'Question', 'Expected', 'Model', 'Miss', 'What it gave', 'Times'], rows);
+}
+
+/** The results page in Markdown. Every number comes from `summarise` or a count of the tries. It never names a winner. */
+export function resultsPage(input: ResultsInput, snapshot: Snapshot): string {
+  const { date, promptCode, times, questions, tries } = input;
+  const summaries = summarise(tries);
+  const models = summaries.map((s) => s.model);
+  const setOf = new Map(questions.map((question) => [question.id, question.set]));
+  const groupOf = new Map(questions.map((question) => [question.id, question.group]));
+  const inSet = (set: EvalQuestion['set']) => {
+    if (!questions.some((question) => question.set === set)) return 'None in this run.';
+    return scoreTable(summarise(tries.filter((one) => setOf.get(one.id) === set)));
+  };
+  const groups = GROUPS.filter((group) => questions.some((question) => question.group === group));
+  const ofModel = (model: string) => tries.filter((one) => one.model === model);
+  const byGroup = table(
+    ['Group', ...models],
+    groups.map((group) => [
+      group,
+      ...models.map((model) => {
+        const own = ofModel(model).filter((one) => groupOf.get(one.id) === group);
+        return share(own.filter((one) => one.outcome === 'right').length, own.length);
+      }),
+    ]),
+  );
+  const close = tooClose(summaries);
+
+  return [
+    '# Accuracy by model',
+    '',
+    `Run on ${date}. ${questions.length} questions, each asked ${times} ${times === 1 ? 'time' : 'times'} on each model, ${tries.length} tries in all. Prompt and schema code: \`${promptCode}\`.`,
+    '',
+    'This page is generated from `evals/results.json`. Do not edit it by hand.',
+    '',
+    table(['Model', 'Exact version'], summaries.map((s) => [s.model, escape(s.version)])),
+    '',
+    '## Score',
+    '',
+    scoreTable(summaries),
+    ...(close.length > 0 ? ['', ...close] : []),
+    '',
+    '## Tuning questions',
+    '',
+    inSet('tuning'),
+    '',
+    '## Held-out questions',
+    '',
+    inSet('held-out'),
+    '',
+    '## Right answers by group',
+    '',
+    groups.length === 0 ? 'None in this run.' : byGroup,
+    '',
+    '## Charts, second tries and time',
+    '',
+    'Expected chart counts the right queries that picked the expected chart.',
+    '',
+    table(
+      ['Model', 'Expected chart', 'Second tries', 'Middle time', 'Slowest time'],
+      summaries.map((s) => [s.model, share(s.charts, s.queries), share(s.secondTries, s.tries), seconds(s.middleMs), seconds(s.slowestMs)]),
+    ),
+    '',
+    '## Every miss',
+    '',
+    misses(input, models, snapshot),
+    '',
+    '## What this does not show',
+    '',
+    `These are ${questions.length} questions about one made-up person, mostly written by Claude and reviewed by Ahmad, asked in English on one day. They score how each model read the question, not the explanations or the calculator. A few questions apart is not a real difference.`,
+    '',
+  ].join('\n');
+}
