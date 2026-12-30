@@ -51,6 +51,7 @@ test('a shared link has a title, a sentence and a picture', async ({ page, reque
 test('has no text box, and both Claude routes answer 404', async ({ page, request, baseURL }) => {
   await expect(page.getByText('A prepared demo.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'run WhatIf on your computer' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Video' })).toHaveAttribute('href', /#watch-it-in-60-seconds$/);
   await expect(page.getByRole('textbox')).toHaveCount(0);
   for (const route of ['/api/ask', '/api/explain']) {
     const response = await request.post(route, { headers: { Origin: baseURL! }, data: { text: 'hi' } });
