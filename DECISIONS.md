@@ -93,3 +93,7 @@ In M4 the model writes a sentence such as "its room runs out in {tfsaFull}", and
 ## Code states causes that Claude would guess at (Dec 25, 2026)
 
 When an explanation gives a wrong reason, the fix is to have the calculator work out the missing fact and say it in words, such as "the TFSA and RRSP are the same in both plans". The other option was to add more rules to the instructions. That was not enough on its own: the instructions already said that money leaving cash loses no growth, and Claude still got it wrong.
+
+## Both missed questions keep their expected answers (Dec 30, 2026)
+
+In the M5 scoring, the models missed two questions: "How much will I have later?" and, on Opus only, "Will the market go up next year?". Both answers they gave could be defended. The expected answers were agreed before the run, so they stay as they are and the misses count. Changing them after seeing the results would make the score mean less.
