@@ -65,3 +65,7 @@ A test case in the M5 results page ticket used doubled backslashes. They were ha
 ## Reasons written by hand were wrong at some slider positions (Dec 30, 2026)
 
 The new public page gives a short reason under each answer. Two of the first ones did not always hold. One said a pay cut comes out of what Sam saves, but above about 23% Sam spends more than comes in. Another said a bonus all goes into the RRSP and grows there, but it fills the RRSP sooner, so most of the extra ends up in cash. Found by running the calculator at every slider position. Both were reworded, and a test now checks every reason that way.
+
+## Pointing at a line chart showed "gap: $NaN" (Dec 30, 2026)
+
+The redesign shades the space between the two lines. The chart library treats that shading as a third line, so the box that appears on hover listed it as "gap: $NaN". It was live for a few hours. The shading was marked as hidden, but the library honours that only in its own box, not in ours. The browser test only looked for the right words and did not notice an extra line. Found while rehearsing the video. Fixed, and the test now checks the whole list.

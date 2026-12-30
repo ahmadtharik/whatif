@@ -162,12 +162,14 @@ export function barsGoBelowZero(series: BarSeries[]): boolean {
 export function ChartTooltip({ active, payload, measure }: Pick<TooltipContentProps, 'active' | 'payload'> & { measure: string }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload as { label: string };
+  // Recharts hides these only in its own tooltip. The shaded gap between the lines is one.
+  const entries = payload.filter((entry) => entry.type !== 'none');
   return (
     <div className="rounded border border-mute bg-raised px-3 py-2 text-sm">
       <p className="font-semibold">{row.label}</p>
       <p className="text-mute">{measure}</p>
       <ul>
-        {payload.map((entry) => (
+        {entries.map((entry) => (
           <li key={String(entry.dataKey)} className="tabular-nums">
             {entry.name}: {formatCents(Number(entry.value))}
           </li>

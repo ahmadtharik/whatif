@@ -52,6 +52,7 @@ test('lines: the $500 question shows both plans, dashed and solid, with the tabl
 
   const tooltip = await hoverUntil(page, figure, 'January 2032');
   await expect(tooltip).toContainText('Total');
+  await expect(tooltip.getByRole('listitem')).toHaveText([/^Current plan: \$[\d,.]+$/, /^Changed plan: \$[\d,.]+$/]);
   await expect(tooltip).toContainText('Current plan: $154,998.97');
   await expect(tooltip).toContainText('Changed plan: $157,125.84');
 });
