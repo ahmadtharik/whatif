@@ -2,6 +2,8 @@
 
 Ask a money question in plain English and get real numbers, with a chart built for that question. Tested code does the math, never the model.
 
+**[Try the demo](https://whatif-ashy.vercel.app)**. No sign-up, and all the data is made up.
+
 ![A chart of a plan with a four-day week from July 2027. Its total ends well below the current plan.](src/app/opengraph-image.png)
 
 ## How it works
