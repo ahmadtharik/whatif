@@ -131,3 +131,7 @@ The bar chart had two bars for each account, and the reader had to compare them 
 ## Every miss gets a written review (Dec 30, 2026)
 
 The results page said what each model got wrong, but not why. Each missed question now has a review in `evals/reviews.json`: what happened, how it was scored, the likely cause and what was done. The models were not asked why, so the cause comes from comparing the reply with the instructions, and the page says it is only likely. The site's accuracy page shows the same reviews. A review belongs to one run, so a new run starts with none, and a test fails until its misses are explained.
+
+## Newer models are added beside the old ones (Dec 30, 2026)
+
+Sonnet 5.6 and Opus 5.6 were asked the same 50 questions, 3 times each, with the same instructions. They sit beside the 5.5 models, whose tries were kept as they were, so the versions can be compared. `npm run eval -- --add` does this, and refuses if the questions or instructions have changed. Opus 5.6 missed nothing. Sonnet 5.6 missed the same two questions as the others. The demo still shows Sonnet 5.5's saved replies.

@@ -18,7 +18,7 @@ const results = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..
 describe('saved replies', () => {
   it.each(SAVED)('$id is what Sonnet first replied in the published run', ({ id, text, after, result }) => {
     const question = results.questions.find((one) => one.id === id);
-    const first = results.tries.find((one) => one.id === id && one.model === 'sonnet' && one.time === 1);
+    const first = results.tries.find((one) => one.id === id && one.version === 'claude-sonnet-5-5' && one.time === 1);
     expect(text).toBe(question?.question);
     expect(result).toEqual(first?.result);
     expect(first?.outcome).toBe('right');
@@ -26,7 +26,7 @@ describe('saved replies', () => {
   });
 
   it('names the model and date of that run', () => {
-    const version = results.tries.find((one) => one.model === 'sonnet')?.version;
+    const version = results.tries.find((one) => one.version === 'claude-sonnet-5-5')?.version;
     expect(SAVED_BY.toLowerCase().replaceAll(/[ .]/g, '-')).toBe(version);
     const date = new Date(`${results.date}T00:00:00Z`);
     expect(SAVED_ON).toBe(date.toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }));

@@ -17,25 +17,27 @@ describe('the accuracy page', () => {
     expect(page.models.map(({ name, right, tries, seconds }) => [name, right, tries, seconds])).toEqual([
       ['Haiku 5.5', 147, 150, '2.7'],
       ['Sonnet 5.5', 149, 150, '2.0'],
+      ['Sonnet 5.6', 146, 150, '2.1'],
       ['Opus 5.5', 145, 150, '3.5'],
+      ['Opus 5.6', 150, 150, '2.3'],
     ]);
-    expect(page.models.map(({ misses }) => misses.filter((missed) => missed === 0).length)).toEqual([49, 49, 48]);
+    expect(page.models.map(({ misses }) => misses.filter((missed) => missed === 0).length)).toEqual([49, 49, 48, 48, 50]);
     expect(page.groups.map(({ right, tries }) => `${right} of ${tries}`)).toEqual([
-      '144 of 144',
-      '63 of 63',
-      '72 of 72',
-      '65 of 72',
-      '97 of 99',
+      '240 of 240',
+      '105 of 105',
+      '120 of 120',
+      '111 of 120',
+      '161 of 165',
     ]);
   });
 
   it('explains every miss, and only questions that were missed', () => {
     expect(page.missed.map(({ id, missed, tries }) => [id, missed, tries])).toEqual([
-      ['A2', 7, 9],
-      ['D3', 2, 9],
+      ['A2', 9, 15],
+      ['D3', 4, 15],
     ]);
     expect(page.missed.map(({ review }) => review?.id)).toEqual(reviews.reviews.map(({ id }) => id));
-    expect(page.missed[1].byModel).toEqual(['Haiku 5.5: 0 of 3', 'Sonnet 5.5: 0 of 3', 'Opus 5.5: 2 of 3']);
+    expect(page.missed[1].byModel).toEqual(['Haiku 5.5: 0 of 3', 'Sonnet 5.5: 0 of 3', 'Sonnet 5.6: 2 of 3', 'Opus 5.5: 2 of 3', 'Opus 5.6: 0 of 3']);
   });
 
   it('leaves out reviews of another run', () => {

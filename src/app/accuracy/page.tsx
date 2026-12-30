@@ -9,7 +9,7 @@ import { Scores } from './Scores';
 
 export const metadata: Metadata = {
   title: 'How accurate WhatIf is',
-  description: 'How often three Claude models read a money question right, misses included.',
+  description: 'How often Claude models read a money question right, misses included.',
 };
 
 const H2 = 'text-[23px] font-semibold tracking-tight';
@@ -26,7 +26,7 @@ export default function AccuracyPage() {
           How often does Claude read the question right?
         </h1>
         <p className="mt-5 max-w-[62ch]">
-          I asked {questions.length} test questions {times} times on each of three models, on {day}. Each bar is one
+          I asked {questions.length} test questions {times} times on each of {models.length} models, on {day}. Each bar is one
           question. An orange bar was misread at least once.
         </p>
         <Scores models={models} questions={questions} times={times} />
@@ -94,7 +94,7 @@ export default function AccuracyPage() {
             What this doesn&apos;t show
           </h2>
           <p className="mt-3 max-w-[62ch]">
-            The scores are too close to pick a best model. They are about one made-up person, in English, on one day. They
+            Only {missed.length} questions tell the models apart, so the scores are too close to pick a best one. They are about one made-up person, in English, on one day. They
             cover how a question was read, not the explanations.{' '}
             <a href={LINKS.results}>See all {questions.length} questions and every wrong reply on GitHub</a>.
           </p>

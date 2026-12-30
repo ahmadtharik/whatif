@@ -180,9 +180,9 @@ test('the accuracy page has the scores and explains every miss', async ({ page }
   await expect(scores.getByText('145 of 150 right')).toBeVisible();
   await scores.locator('[data-missed]').last().hover();
   await expect(page.getByText('“Will the market go up next year?” Opus 5.5 read it right 1 of 3 times.')).toBeVisible();
-  await expect(page.getByText('All 9 misses came from 2 questions.')).toBeVisible();
+  await expect(page.getByText('All 13 misses came from 2 questions.')).toBeVisible();
   const miss = page.getByRole('article', { name: 'How much will I have later?' });
-  await expect(miss.getByText('Missed in 7 of 9 tries.')).toBeVisible();
+  await expect(miss.getByText('Missed in 9 of 15 tries.')).toBeVisible();
   await expect(miss.locator('dt')).toHaveText(['What happened', 'How it was scored', 'Likely cause', 'What was done']);
   await page.getByRole('link', { name: 'Back to the demo' }).click();
   await expect(heading(page, OPENING)).toBeVisible();
