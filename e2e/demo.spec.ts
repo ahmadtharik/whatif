@@ -35,6 +35,16 @@ test('opens with Sam in figures and one answer, and does not scroll or announce 
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('a shared link has a title, a sentence and a picture', async ({ page, request }) => {
+  const content = (property: string) => page.locator(`meta[property="${property}"]`).getAttribute('content');
+  expect(await content('og:title')).toBe('WhatIf');
+  expect(await content('og:description')).toContain('Ask a money question in plain English');
+  expect(await content('og:image:alt')).toContain('four-day week');
+  const image = await request.get(new URL((await content('og:image'))!).pathname);
+  expect(image.status()).toBe(200);
+  expect(image.headers()['content-type']).toBe('image/png');
+});
+
 test('has no text box and no Explain button, and both Claude routes answer 404', async ({ page, request, baseURL }) => {
   await expect(page.getByText('This demo answers prepared questions only.')).toBeVisible();
   await expect(page.getByRole('textbox')).toHaveCount(0);
