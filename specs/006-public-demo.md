@@ -6,6 +6,8 @@ Someone who has never heard of WhatIf opens a link, understands it within a minu
 
 M0 to M6 is a complete project. After this, only moving the panel into the Investment Planner (M7) is left.
 
+> **Changed on Dec 30, 2026.** The page was redesigned after it first went live. It shows one question at a time in dark colours, the accuracy results have their own page, and Claude's explanation stays when the slider moves. DECISIONS.md says why. The parts of "The page", "Explanations written ahead of time" and the acceptance list that say otherwise describe the first version.
+
 ## What a visitor gets today
 
 With no model, the site already works and is safe to publish: the eight prepared questions run on the real calculator, and both Claude routes answer 404. As a first impression it falls short:

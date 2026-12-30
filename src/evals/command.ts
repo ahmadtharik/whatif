@@ -6,7 +6,7 @@ import { CLAUDE_MESSAGES } from '../agent/claude.ts';
 import type { ModelAdapter } from '../agent/model.ts';
 import { draftSchema, SYSTEM_PROMPT } from '../agent/prompt.ts';
 import type { Snapshot } from '../core/types.ts';
-import { resultsPage, type ResultsInput, share, summarise } from './report.ts';
+import { resultsPage, type ResultsInput, type Reviews, share, summarise } from './report.ts';
 import { askOnce, type EvalModel, runEval, type Try } from './run.ts';
 import type { EvalQuestion } from './score.ts';
 
@@ -192,7 +192,10 @@ export async function evalCommand(input: EvalCommandInput): Promise<number> {
     const out = path.join(folder, 'evals');
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
-    fs.writeFileSync(path.join(out, 'results.md'), resultsPage(results, snapshot));
+    // Reviews are written by hand after a run, so a new run has none until someone reads its misses.
+    const reviewsFile = path.join(out, 'reviews.json');
+    const reviews = fs.existsSync(reviewsFile) ? (JSON.parse(fs.readFileSync(reviewsFile, 'utf8')) as Reviews) : undefined;
+    fs.writeFileSync(path.join(out, 'results.md'), resultsPage(results, snapshot, reviews));
     print('Wrote evals/results.md and evals/results.json.');
   }
   return 0;

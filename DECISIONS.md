@@ -113,3 +113,21 @@ The spec lists the page from top to bottom, with an open answer before the quest
 ## The demo runs on Vercel's free plan (Dec 30, 2026)
 
 The Investment Planner already runs there, it is made for Next.js, and the free plan cannot create a bill. GitHub Pages was the other free option, but it cannot run the small server the site uses, so there would have been two setups. Only `main` is published, which `vercel.json` sets. No key or model setting is stored there, so typed questions stay off.
+
+## The public page shows one question at a time (Dec 30, 2026)
+
+The first public page put Sam's figures, an open answer, two lists of questions and the notes on one screen, and it felt crowded. It now shows one question with its answer, and the rest are one click away. The colours are those of Foreman's plan page. They were chosen from several tried as prototypes, including mint, white, blue and pink.
+
+- **A picked question is typed out, then read, then worked out,** in about a second and a half. The page says that it is a prepared demo and that Claude's words were saved. With reduced motion on, nothing is typed.
+- **Claude's explanation stays when the slider moves.** Hiding it left a gap that confused people. It is headed with the amount it was written for, and a line says so when the slider is elsewhere. This replaces the rule from earlier the same day.
+- **One or two sentences under each amount say why,** and follow the slider. They are written by hand, and a test checks each claim against the calculator at every slider position.
+- **The time span control is gone from the public page.** The key facts, the table and the query are behind "Check the numbers".
+- **With a model on, the page keeps the panel with a text box,** in the same colours. That panel is the part meant for the Investment Planner.
+
+## One bar for each account, with the difference in words (Dec 30, 2026)
+
+The bar chart had two bars for each account, and the reader had to compare them by eye. Now one bar shows the changed plan, a line across it marks the current plan, and the difference is written beside it. Every amount is on the chart, so the axis and the hover box are gone.
+
+## Every miss gets a written review (Dec 30, 2026)
+
+The results page said what each model got wrong, but not why. Each missed question now has a review in `evals/reviews.json`: what happened, how it was scored, the likely cause and what was done. The models were not asked why, so the cause comes from comparing the reply with the instructions, and the page says it is only likely. The site's accuracy page shows the same reviews. A review belongs to one run, so a new run starts with none, and a test fails until its misses are explained.

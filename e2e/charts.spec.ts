@@ -14,16 +14,14 @@ async function chartFor(page: Page, question: string, name: string): Promise<Loc
   return figure;
 }
 
-/** Moves the mouse across the chart, along x or y, until the tooltip contains `text`. */
-async function hoverUntil(page: Page, figure: Locator, text: string, along: 'x' | 'y' = 'x'): Promise<Locator> {
+/** Moves the mouse across the chart, until the tooltip contains `text`. */
+async function hoverUntil(page: Page, figure: Locator, text: string): Promise<Locator> {
   const box = await figure.locator('.recharts-surface').boundingBox();
   if (!box) throw new Error('chart has no box');
   const tooltip = figure.locator('.recharts-tooltip-wrapper');
   const steps = 300;
   for (let i = 0; i <= steps; i++) {
-    const x = along === 'x' ? box.x + (box.width * i) / steps : box.x + box.width / 2;
-    const y = along === 'x' ? box.y + box.height / 2 : box.y + (box.height * i) / steps;
-    await page.mouse.move(x, y);
+    await page.mouse.move(box.x + (box.width * i) / steps, box.y + box.height / 2);
     if ((await tooltip.textContent())?.includes(text)) {
       await expect(tooltip).toBeVisible();
       return tooltip;
@@ -98,18 +96,27 @@ test('stacked: the 10-year question stacks TFSA, RRSP and Cash, with the last mo
   await expect(tooltip).toContainText('Cash: $82,700.00');
 });
 
-test('bars: the bonus question labels each bar with its plan, and the RRSP bars show both values', async ({
+test('bars: the bonus question has one bar for each account, a mark for the current plan and the gap in words', async ({
   page,
 }) => {
-  const figure = await chartFor(page, bonus, 'Balances in January 2032, current plan and changed plan');
-  await expect(legend(figure)).toHaveText(['Current plan', 'Changed plan']);
-  await expect(figure.locator('.recharts-label-list').getByText('Current')).toHaveCount(4);
-  await expect(figure.locator('.recharts-label-list').getByText('Changed')).toHaveCount(4);
-  await expect(figure.locator('.recharts-reference-line')).toHaveCount(0);
-  const tooltip = await hoverUntil(page, figure, 'RRSP', 'y');
-  await expect(tooltip).toContainText('Balance in January 2032');
-  await expect(tooltip).toContainText('Current plan: $37,015.18');
-  await expect(tooltip).toContainText('Changed plan: $38,078.37');
+  await page.getByRole('button', { name: bonus }).click();
+  const figure = page
+    .getByRole('article', { name: bonus })
+    .getByRole('figure', { name: 'Balances in January 2032, current plan and changed plan' });
+  await expect(legend(figure)).toHaveText(['Changed plan', 'Current plan']);
+  await expect(figure.getByRole('list', { name: 'Accounts' }).getByRole('listitem')).toHaveText([
+    'TFSA$87,784 No change',
+    'RRSP$38,078 $1,063 more',
+    'Cash$35,200 $5,000 more',
+    'Total$161,062 $6,063 more',
+  ]);
+  const right = async (part: string) => {
+    const box = await figure.locator(part).boundingBox();
+    return box!.x + box!.width;
+  };
+  // The mark is at the end of the bar with no change, and inside the bar that grew.
+  expect(Math.abs((await right('[data-mark=TFSA]')) - (await right('[data-bar=TFSA]')))).toBeLessThan(3);
+  expect((await right('[data-bar=cash]')) - (await right('[data-mark=cash]'))).toBeGreaterThan(5);
 });
 
 test('room: the all-in-TFSA question shows the room left in October 2028', async ({ page }) => {
@@ -127,12 +134,12 @@ test('room: the all-in-TFSA question shows the room left in October 2028', async
 for (const [question, shape] of [
   [car, '.recharts-line-curve'],
   [tenYears, '.recharts-area-curve'],
-  [bonus, '.recharts-bar-rectangle path'],
+  [bonus, '[data-bar]'],
 ] as const) {
   test(`the chart shows the new amounts at once after a change: ${question}`, async ({ page }) => {
     await page.getByRole('button', { name: question }).click();
     const answer = page.getByRole('article', { name: question });
-    const shapes = () => answer.locator(shape).evaluateAll((paths) => paths.map((path) => path.getAttribute('d')));
+    const shapes = () => answer.locator(shape).evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? path.getAttribute('style')));
     await expect(answer.locator(shape).first()).toBeVisible();
     const before = await shapes();
     await answer.getByRole('slider').press('End');

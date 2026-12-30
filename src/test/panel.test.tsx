@@ -24,7 +24,8 @@ import {
   type Typed,
   type TypedRequest,
 } from '@/panel/answer';
-import { barsGoBelowZero, dollarAxis, goesBelowZero, stackEdges } from '@/panel/chartParts';
+import { gapText } from '@/panel/BarsChart';
+import { barsGoBelowZero, dollarAxis, goesBelowZero, spread, stackEdges } from '@/panel/chartParts';
 import { formatCents, formatShortDollars } from '@/panel/format';
 import { questions } from '@/panel/questions';
 import type { Question } from '@/panel/types';
@@ -130,6 +131,18 @@ describe('the chart of an answer', () => {
       '$0',
     ]);
     expect([154_998.97, -1_200, 0].map(formatCents)).toEqual(['$154,998.97', '-$1,200.00', '$0.00']);
+  });
+});
+
+describe('chart labels', () => {
+  it('say how a bar compares, rounded like the key facts', () => {
+    expect([gapText(100, 1163.19), gapText(5000, 2000), gapText(10, 10.4)]).toEqual(['$1,063 more', '$3,000 less', 'No change']);
+  });
+
+  it('move apart when they would overlap, in the same order and above the bottom', () => {
+    expect(spread([100, 200], 38, 300)).toEqual([100, 200]);
+    expect(spread([110, 100], 38, 300)).toEqual([138, 100]);
+    expect(spread([290, 295, 299], 38, 300)).toEqual([224, 262, 300]);
   });
 });
 

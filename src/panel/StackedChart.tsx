@@ -6,7 +6,11 @@ import {
   ChartLegend,
   ChartTooltip,
   dollarAxis,
+  EndLabels,
+  ENDS_WIDTH,
+  type Ends,
   GRID,
+  GROUND,
   goesBelowZero,
   januaryTicks,
   MARGIN,
@@ -22,13 +26,32 @@ import { formatShortDollars } from './format.ts';
 const color = (key: LineSeries['key']) => ACCOUNT_COLOR[key === 'TFSA' || key === 'RRSP' ? key : 'cash'];
 
 /** One plan's accounts stacked on each other, month by month. */
-export function StackedChart({ series, snapshot, measure }: { series: LineSeries[]; snapshot: Snapshot; measure: string }) {
+export function StackedChart({
+  series,
+  snapshot,
+  measure,
+  height = CHART_HEIGHT,
+  ends,
+}: {
+  series: LineSeries[];
+  snapshot: Snapshot;
+  measure: string;
+  height?: number | `${number}%`;
+  ends?: Ends;
+}) {
   const rows = monthRows(series, snapshot);
-  const axis = dollarAxis(stackEdges(series));
+  const axis = dollarAxis([...stackEdges(series), ...(ends?.values ?? [])]);
+  // Each area's label sits at the middle of its last month.
+  let below = 0;
+  const labels = series.map((s) => {
+    const value = s.points.at(-1)?.value ?? 0;
+    below += value;
+    return { label: s.label, value, at: below - value / 2, color: color(s.key) };
+  });
   return (
     <>
-      <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
-        <AreaChart data={rows} margin={MARGIN}>
+      <ResponsiveContainer width="100%" height={height}>
+        <AreaChart data={rows} margin={ends ? { ...MARGIN, right: ENDS_WIDTH } : MARGIN}>
           <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis dataKey="date" ticks={januaryTicks(rows)} tickFormatter={yearOf} tick={TICK} />
           <YAxis {...axis} tickFormatter={formatShortDollars} tick={TICK} width={Y_AXIS_WIDTH} />
@@ -41,18 +64,17 @@ export function StackedChart({ series, snapshot, measure }: { series: LineSeries
               name={s.label}
               type="linear"
               stackId="accounts"
-              stroke={color(s.key)}
+              stroke={GROUND}
               fill={color(s.key)}
-              fillOpacity={0.35}
+              fillOpacity={1}
               strokeWidth={2}
               isAnimationActive={false}
             />
           ))}
+          {ends && <EndLabels items={labels} />}
         </AreaChart>
       </ResponsiveContainer>
-      <ChartLegend
-        items={series.map((s) => ({ label: s.label, color: color(s.key), fill: `${color(s.key)}59`, mark: 'box' }))}
-      />
+      {!ends && <ChartLegend items={series.map((s) => ({ label: s.label, color: color(s.key), mark: 'box' }))} />}
     </>
   );
 }

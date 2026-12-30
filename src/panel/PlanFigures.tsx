@@ -17,7 +17,7 @@ export function PlanFigures({ snapshot, title, about }: { snapshot: Snapshot; ti
     ['RRSP room left', rooms.RRSP],
   ];
   return (
-    <section aria-labelledby={headingId} className="rounded-lg border border-slate-300 bg-white p-4 sm:p-5">
+    <section aria-labelledby={headingId} className="rounded border border-edge p-4 sm:p-5">
       <h2 id={headingId} className="text-lg font-semibold">
         {title}
       </h2>
@@ -25,7 +25,7 @@ export function PlanFigures({ snapshot, title, about }: { snapshot: Snapshot; ti
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
         {figures.map(([label, amount]) => (
           <div key={label}>
-            <dt className="text-sm text-slate-700">{label}</dt>
+            <dt className="text-sm text-mute">{label}</dt>
             <dd className="text-lg font-semibold tabular-nums">{formatDollars(amount)}</dd>
           </div>
         ))}

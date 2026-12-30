@@ -31,14 +31,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 // start:test runs the fake model, so the prepared questions are offered after the text box. The page
-// without a model is checked in src/test/panel.test.tsx.
+// without a model is checked in demo.spec.ts.
 test('the questions are buttons, with the prepared-questions line and the notes always visible', async ({ page }) => {
   for (const question of QUESTIONS) await expect(page.getByRole('button', { name: question })).toBeVisible();
   await expect(page.getByText('Or pick a prepared question.')).toBeVisible();
   await expect(page.getByText('Not financial advice')).toBeVisible();
   await expect(page.getByText(/income tax, RRSP refunds, inflation and currency conversion/)).toBeVisible();
   await expect(page.getByText(/Sam is made up/)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'WhatIf', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ask a money question in plain English', level: 1 })).toBeVisible();
 });
 
 test('the $500 question shows its reading and key facts', async ({ page }) => {
@@ -186,7 +186,7 @@ test('every question can be clicked in turn, and earlier answers still work', as
     const answer = await ask(page, question);
     const facts = answer.getByRole('list', { name: 'Key facts' });
     await expect(facts.getByRole('listitem').first()).toHaveText(/^Total after \d+ years?: \$[\d,]+/);
-    await expect(answer.getByRole('figure').locator('.recharts-surface')).toBeVisible();
+    await expect(answer.getByRole('figure').locator('.recharts-surface, [data-bar=total]')).toBeVisible();
     await expect(answer.getByRole('button', { name: 'Show table' })).toBeVisible();
   }
 

@@ -16,7 +16,6 @@ import {
   type Asked,
   type Card,
   type Explain,
-  type Explanation,
   type Outcome,
   type SavedQuestion,
   type Settings,
@@ -43,16 +42,12 @@ interface Props {
   opening?: Question;
   /** Typed questions with replies saved ahead of time, and a line that says where they come from. */
   saved?: { questions: SavedQuestion[]; by: string; about: ReactNode };
-  /** The explanation of a prepared question at its starting settings, written ahead of time. For when no model is on. */
-  written?: (question: Question) => Explanation | undefined;
 }
 
 interface Entry extends Card {
   id: number;
   /** Set when the reply was saved ahead of time: who gave it. */
   savedBy?: string;
-  /** The explanation written ahead of time. Shown only at the starting settings. */
-  written?: Explanation;
 }
 
 /** The ID of the answer that is open at the start. The others count from 0. */
@@ -60,11 +55,11 @@ const OPENING = -1;
 
 const MAX_TEXT = 500;
 const QUESTION_BUTTON =
-  'rounded-lg border border-slate-400 bg-white px-3 py-2 text-left hover:border-blue-700 hover:bg-blue-50';
+  'rounded bg-raised px-3 py-2 text-left hover:bg-hot hover:text-ground';
 
-export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, opening, saved, written }: Props) {
+export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, opening, saved }: Props) {
   const [all, setEntries] = useState<Entry[]>(() =>
-    opening ? [{ id: OPENING, question: opening, outcome: openingOutcome(opening, snapshot), written: written?.(opening) }] : [],
+    opening ? [{ id: OPENING, question: opening, outcome: openingOutcome(opening, snapshot) }] : [],
   );
   // The open answer is an example, so it is not what a typed question follows, and it does not scroll into view.
   const example = all.find((entry) => entry.id === OPENING);
@@ -127,7 +122,7 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, op
 
   async function choose(question: Question) {
     const id = nextId.current++;
-    setEntries((list) => [...list, { id, question, outcome: null, written: written?.(question) }]);
+    setEntries((list) => [...list, { id, question, outcome: null }]);
     setAlone(false);
     const outcome = await answerQuestion(ask, question, snapshot);
     setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, outcome } : entry)));
@@ -217,7 +212,7 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, op
                     <button
                       type="button"
                       onClick={startOver}
-                      className="rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+                      className="rounded border border-mute px-3 py-1 hover:bg-ink hover:text-ground"
                     >
                       Start over
                     </button>
@@ -235,17 +230,17 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, op
                     maxLength={MAX_TEXT}
                     aria-describedby={follows ? `${followId} ${noteId}` : noteId}
                     onChange={(event) => setText(event.target.value)}
-                    className="min-w-0 flex-1 basis-60 rounded border border-slate-500 bg-white px-3 py-2"
+                    className="min-w-0 flex-1 basis-60 rounded border border-mute bg-ground px-3 py-2"
                   />
                   <button
                     type="submit"
                     disabled={reading}
-                    className="rounded border border-slate-500 bg-white px-4 py-2 hover:bg-slate-100 disabled:opacity-50"
+                    className="rounded border border-mute px-4 py-2 hover:bg-ink hover:text-ground disabled:opacity-50"
                   >
                     Ask
                   </button>
                 </div>
-                <p id={noteId} className="mt-1 text-sm text-slate-700">
+                <p id={noteId} className="mt-1 text-sm text-mute">
                   {explain
                     ? 'Claude reads your question and explains the answer. The amounts in the plan are not sent.'
                     : 'Claude reads your question. The amounts in the plan are not sent.'}
@@ -280,7 +275,7 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, op
                   const before = questions.find(({ id }) => id === question.after);
                   return (
                     <li key={question.id}>
-                      {before && <p className="mb-1 text-sm text-slate-700">After &quot;{before.text}&quot;:</p>}
+                      {before && <p className="mb-1 text-sm text-mute">After &quot;{before.text}&quot;:</p>}
                       <button type="button" onClick={() => void chooseSaved(saved.by, question)} className={QUESTION_BUTTON}>
                         {question.text}
                       </button>
@@ -291,7 +286,7 @@ export function WhatIfPanel({ snapshot, questions, ask, typed, explain, plan, op
             </section>
           )}
 
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-mute">
             Unless a question says otherwise, this assumes a {formatPercent(annualReturn)} yearly return, 0% on cash and{' '}
             {formatDollars(yearlyTfsaRoom)} of new TFSA room each January. It leaves out income tax, RRSP refunds,
             inflation and currency conversion. Not financial advice.
@@ -341,23 +336,18 @@ export function AnswerCard({
     () => (settings === null ? first : rerun(question, settings, snapshot)),
     [settings, first, question, snapshot],
   );
-  // One written ahead of time holds only at the settings it was written for, so it comes back with them.
-  const atStart =
-    first?.kind === 'result' &&
-    (settings === null || (settings.value === question.slider?.value && settings.months === first.months));
-  const ahead = entry.explanation === undefined && atStart ? entry.written : undefined;
-  const explanation = entry.explanation ?? ahead;
+  const { explanation } = entry;
   // None shown and none being written, so the Explain button is there.
   const noExplanation = explanation === undefined || (explanation !== 'writing' && explanation.kind === 'none');
   const current: Settings | null =
     settings ?? (first?.kind === 'result' ? { value: question.slider?.value ?? 0, months: first.months } : null);
 
   return (
-    <article aria-labelledby={headingId} className="min-w-0 scroll-my-4 rounded-lg border border-slate-300 bg-white p-4 sm:p-5">
+    <article aria-labelledby={headingId} className="min-w-0 scroll-my-4 rounded border border-edge p-4 sm:p-5">
       <h3 id={headingId} className="text-lg font-semibold">
         {question.text}
       </h3>
-      {entry.savedBy && <p className="mt-1 text-sm text-slate-700">Saved reply from {entry.savedBy}</p>}
+      {entry.savedBy && <p className="mt-1 text-sm text-mute">Saved reply from {entry.savedBy}</p>}
       {outcome === null && <p className="mt-2">Working it out...</p>}
       {outcome?.kind === 'sentence' && <p className="mt-2">{outcome.text}</p>}
       {outcome?.kind === 'result' && (
@@ -367,7 +357,7 @@ export function AnswerCard({
             {explanation !== undefined && (
               <ExplanationText
                 explanation={explanation}
-                credit={ahead ? 'Written ahead of time by Claude' : `Written by ${entry.readBy ?? modelName ?? 'Claude'}`}
+                credit={`Written by ${entry.readBy ?? modelName ?? 'Claude'}`}
               />
             )}
             {onExplain && noExplanation && (
@@ -377,7 +367,7 @@ export function AnswerCard({
                   explanationBox.current?.focus();
                   onExplain(outcome.query);
                 }}
-                className="mt-2 rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+                className="mt-2 rounded border border-mute px-3 py-1 hover:bg-ink hover:text-ground"
               >
                 Explain
               </button>
@@ -402,7 +392,7 @@ export function AnswerCard({
           <button
             type="button"
             onClick={() => setShowTable((shown) => !shown)}
-            className="mt-3 rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+            className="mt-3 rounded border border-mute px-3 py-1 hover:bg-ink hover:text-ground"
           >
             {showTable ? 'Hide table' : 'Show table'}
           </button>
@@ -421,12 +411,12 @@ export function AnswerCard({
 
 /** The explanation as plain text, with who wrote it. The answers are a live region, so this is announced. */
 function ExplanationText({ explanation, credit }: { explanation: NonNullable<Card['explanation']>; credit: string }) {
-  if (explanation === 'writing') return <p className="mt-2 text-slate-700">Writing an explanation...</p>;
-  if (explanation.kind === 'none') return <p className="mt-2 text-slate-700">No explanation this time.</p>;
+  if (explanation === 'writing') return <p className="mt-2 text-mute">Writing an explanation...</p>;
+  if (explanation.kind === 'none') return <p className="mt-2 text-mute">No explanation this time.</p>;
   return (
     <div className="mt-2">
       <p className="break-words">{explanation.text}</p>
-      <p className="mt-1 text-sm text-slate-700">{credit}. The numbers come from the calculator.</p>
+      <p className="mt-1 text-sm text-mute">{credit}. The numbers come from the calculator.</p>
     </div>
   );
 }
@@ -461,7 +451,7 @@ function Controls({
           id={spanId}
           value={settings.months}
           onChange={(event) => onChange({ ...settings, months: Number(event.target.value) })}
-          className="rounded border border-slate-500 bg-white px-2 py-1"
+          className="rounded border border-mute bg-ground px-2 py-1"
         >
           {spans.map((months) => (
             <option key={months} value={months}>
@@ -483,7 +473,7 @@ function Controls({
             value={settings.value}
             aria-valuetext={sliderText(slider, settings.value)}
             onChange={(event) => onChange({ ...settings, value: Number(event.target.value) })}
-            className="w-40 min-w-0 accent-blue-700"
+            className="w-40 min-w-0 accent-hot"
           />
           <output htmlFor={sliderId} className="tabular-nums">
             {sliderText(slider, settings.value)}
@@ -500,7 +490,7 @@ const WORKED_OUT = 'How this was worked out';
  * The question, who read it, the checked query and the totals, at the card's current settings, and the explanation
  * as the model wrote it while one is shown. Closed at first.
  */
-function WorkedOut({
+export function WorkedOut({
   question,
   readBy,
   outcome,
@@ -529,7 +519,7 @@ function WorkedOut({
         aria-expanded={open}
         aria-controls={regionId}
         onClick={() => setOpen((shown) => !shown)}
-        className="mt-3 block rounded border border-slate-500 bg-white px-3 py-1 hover:bg-slate-100"
+        className="mt-3 block rounded border border-mute px-3 py-1 hover:bg-ink hover:text-ground"
       >
         {WORKED_OUT}
       </button>
@@ -555,7 +545,7 @@ function WorkedOut({
   );
 }
 
-function ChartTable({ outcome, snapshot }: { outcome: Extract<Outcome, { kind: 'result' }>; snapshot: Snapshot }) {
+export function ChartTable({ outcome, snapshot }: { outcome: Extract<Outcome, { kind: 'result' }>; snapshot: Snapshot }) {
   const table = chartTable(outcome.chart, snapshot);
   return (
     // Focusable, so the table can be scrolled with the keyboard.
@@ -574,7 +564,7 @@ function ChartTable({ outcome, snapshot }: { outcome: Extract<Outcome, { kind: '
         </thead>
         <tbody>
           {table.rows.map((row) => (
-            <tr key={row.label} className="border-t">
+            <tr key={row.label} className="border-t border-edge">
               <th scope="row" className="p-2 text-left font-normal whitespace-nowrap">
                 {row.label}
               </th>
