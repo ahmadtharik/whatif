@@ -103,15 +103,20 @@ describe('summarise', () => {
 describe('resultsPage', () => {
   const text = page();
 
-  it('has the seven parts in order, and the versions and prompt code at the top', () => {
+  it('has its parts in order, and the versions and prompt code at the top', () => {
     const headings = text.split('\n').filter((line) => line.startsWith('## '));
     expect(headings).toEqual([
       '## Score',
+      '## How a try is scored',
+      '## Every miss',
+      '## Why each miss happened',
       '## Tuning questions',
       '## Held-out questions',
       '## Right answers by group',
       '## Charts, second tries and time',
-      '## Every miss',
+      '## Right answers with a different chart',
+      '## Questions that needed a second try',
+      '## Every question',
       '## What this does not show',
     ]);
     expect(text.indexOf('opus-1')).toBeLessThan(text.indexOf('## Score'));
@@ -144,6 +149,31 @@ describe('resultsPage', () => {
       ['S1', 'What if my rent goes up $300?', 'Expenses up $300 a month, 5 years, 6% return', 'haiku', 'Needless question', 'Asked: How much?', '1 of 2'],
       ['A1', 'Question A1?', 'Asks a question', 'opus', 'Wrong no', 'Said no (advice): No.', '2 of 2'],
     ]);
+  });
+
+  it('starts with how many were right and where the misses came from', () => {
+    expect(text).toContain('5 of 8 (62%) tries were right. The other 3 came from 2 questions: "What if my rent goes up $300?" and "Question A1?".');
+    expect(page([QUESTIONS[0]], [attempt('haiku', 'S1', 1, 'right', good)], 1)).toContain('All 1 tries were right.');
+  });
+
+  it('lists other charts, second tries and every question', () => {
+    expect(rows(text, 'Right answers with a different chart')).toEqual([['S1', 'What if my rent goes up $300?', '0 of 2', '1 of 2']]);
+    expect(rows(text, 'Questions that needed a second try')).toEqual([['S1', 'What if my rent goes up $300?', '1 of 2', '0 of 2']]);
+    expect(rows(text, 'Every question')).toEqual([
+      ['S1', 'simple', 'tuning', 'What if my rent goes up $300?', 'Expenses up $300 a month, 5 years, 6% return', '1 of 2', '2 of 2'],
+      ['A1', 'should ask', 'held-out', 'Question A1?', 'Asks a question', '2 of 2', '0 of 2'],
+    ]);
+  });
+
+  it('explains a miss only with a review of the same run', () => {
+    const review = { id: 'A1', happened: 'It said *no*.', scored: 'Mild.', why: 'Unclear.', next: 'Nothing.' };
+    const input = { date: '2027-01-02', promptCode: 'abc12345', times: 2, questions: QUESTIONS, tries: TRIES };
+    const same = resultsPage(input, sam, { date: '2027-01-02', reviews: [review] });
+    expect(same).toContain('### A1: Question A1?\n\nMissed in 2 of 4 tries.\n\n**What happened.** It said \\*no\\*.');
+    expect(same).toContain('### S1: What if my rent goes up $300?\n\nMissed in 1 of 4 tries.\n\nNot reviewed yet.');
+    const older = resultsPage(input, sam, { date: '2027-01-01', reviews: [review] });
+    expect(older).not.toContain('**What happened.**');
+    expect(older.match(/Not reviewed yet\./g)).toHaveLength(2);
   });
 
   it('gives two different misses by one model on one question two rows', () => {
@@ -219,13 +249,13 @@ describe('resultsPage', () => {
 
   it('works with tuning questions only, and with no tries', () => {
     for (const text of [page([QUESTIONS[0]], TRIES.filter((one) => one.id === 'S1')), page([QUESTIONS[0]], [])]) {
-      expect(text).toContain('## Held-out questions\n\nNone in this run.');
+      expect(text).toContain('are the fairer test.\n\nNone in this run.');
       expect(text).not.toMatch(/NaN|undefined|Infinity/);
     }
     expect(rows(page([QUESTIONS[0]], TRIES.filter((one) => one.id === 'S1')), 'Tuning questions')).toHaveLength(2);
     const empty = page([QUESTIONS[0]], []);
     expect(empty).toContain('## Score\n\nNone in this run.');
-    expect(empty).toContain('## Tuning questions\n\nNone in this run.');
+    expect(empty).toContain('so a high score is expected.\n\nNone in this run.');
     expect(page([], [])).toContain('## Right answers by group\n\nNone in this run.');
   });
 });

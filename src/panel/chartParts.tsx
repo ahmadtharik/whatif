@@ -1,25 +1,107 @@
-import type { TooltipContentProps } from 'recharts';
-import { formatMonth } from '../core/format.ts';
+import { usePlotArea, useYAxisInverseScale, useYAxisScale, ZIndexLayer, type TooltipContentProps } from 'recharts';
+import { formatDollars, formatMonth } from '../core/format.ts';
 import type { BarSeries, LineSeries, Snapshot } from '../core/types.ts';
 import { formatCents } from './format.ts';
 
 /**
  * The two plans differ by line style as well as colour: the current plan is dashed, the changed plan solid.
- * Each colour has at least 3:1 contrast with the white background.
+ * Each colour has at least 3:1 contrast with the dark ground.
  */
 export const PLAN_STYLE = {
-  current: { color: '#475569', dash: '6 4' },
-  changed: { color: '#1d4ed8', dash: undefined },
+  current: { color: '#b9b3a3', dash: '6 4' },
+  changed: { color: '#ff6a1a', dash: undefined },
 } as const;
 
-export const ACCOUNT_COLOR = { TFSA: '#1d4ed8', RRSP: '#b45309', cash: '#047857' } as const;
+export const ACCOUNT_COLOR = { TFSA: '#ff6a1a', RRSP: '#b9b3a3', cash: '#7a776d' } as const;
+
+/** The ground behind a chart, for edges between filled areas. */
+export const GROUND = '#101314';
 
 export const CHART_HEIGHT = 260;
-export const TICK = { fill: '#334155', fontSize: 12 };
-export const GRID = '#e2e8f0';
-export const ZERO_LINE = { stroke: '#0f172a', strokeWidth: 1.5 };
+export const TICK = { fill: '#b9b3a3', fontSize: 13 };
+export const GRID = '#2d3030';
+export const ZERO_LINE = { stroke: '#b9b3a3', strokeWidth: 1.5 };
 export const Y_AXIS_WIDTH = 56;
 export const MARGIN = { top: 8, right: 12, bottom: 0, left: 0 };
+
+/** What the demo adds to a chart: names and amounts at the end of each line, and a handle to drag the changed plan. */
+export interface Ends {
+  /** Every value the chart can show as the slider moves, so its scale stays still. */
+  values: number[];
+  /** Called with the amount the handle was dragged to. Without it there is no handle. */
+  onDrag?: (value: number) => void;
+}
+
+/** The space right of the chart that the end labels need, and the chart width from which they fit. */
+export const ENDS_WIDTH = 116;
+export const ENDS_FROM = 560;
+
+/** Moves label heights apart so that none overlap, keeping their order and staying above `bottom`. */
+export function spread(heights: number[], gap: number, bottom: number): number[] {
+  const order = heights.map((_, index) => index).sort((a, b) => heights[a] - heights[b]);
+  const out = [...heights];
+  order.forEach((index, i) => {
+    if (i > 0) out[index] = Math.max(out[index], out[order[i - 1]] + gap);
+  });
+  let limit = bottom;
+  for (const index of [...order].reverse()) {
+    out[index] = Math.min(out[index], limit);
+    limit = out[index] - gap;
+  }
+  return out;
+}
+
+/** A name and amount beside the end of each line or area. Placed inside a chart, where it reads the scales. */
+export function EndLabels({ items }: { items: { label: string; value: number; at: number; color: string }[] }) {
+  const y = useYAxisScale();
+  const plot = usePlotArea();
+  if (!y || !plot) return null;
+  const heights = spread(items.map((item) => y(item.at) ?? 0), 38, plot.y + plot.height - 14);
+  return (
+    <g aria-hidden="true">
+      {items.map((item, index) => (
+        <text key={item.label} x={plot.x + plot.width + 18} y={heights[index]} fontSize={13} className="tabular-nums">
+          <tspan fill={item.color} fontWeight={700}>
+            {item.label}
+          </tspan>
+          <tspan x={plot.x + plot.width + 18} dy={16} fill={TICK.fill}>
+            {formatDollars(Math.round(item.value))}
+          </tspan>
+        </text>
+      ))}
+    </g>
+  );
+}
+
+/** Above everything Recharts draws, so the line and its hover dot do not take the handle's clicks. */
+const HANDLE_LAYER = 5000;
+
+/** A ring on the end of the changed plan's line. Dragging it is a second way to move the slider. */
+export function EndHandle({ value, color, onDrag }: { value: number; color: string; onDrag: (value: number) => void }) {
+  const y = useYAxisScale();
+  const amountAt = useYAxisInverseScale();
+  const plot = usePlotArea();
+  if (!y || !amountAt || !plot) return null;
+  const center = { cx: plot.x + plot.width, cy: y(value) ?? 0 };
+  return (
+    <ZIndexLayer zIndex={HANDLE_LAYER}>
+      <g
+        aria-hidden="true"
+        data-handle
+        style={{ cursor: 'ns-resize', touchAction: 'none' }}
+        onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+        onPointerMove={(event) => {
+          const svg = event.currentTarget.ownerSVGElement;
+          if (!svg || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          onDrag(Number(amountAt(event.clientY - svg.getBoundingClientRect().top)));
+        }}
+      >
+        <circle {...center} r={24} fill="transparent" />
+        <circle {...center} r={10} fill={GROUND} stroke={color} strokeWidth={4} />
+      </g>
+    </ZIndexLayer>
+  );
+}
 
 /** One row per month: the month as text, then each series' value under its key. */
 export interface MonthRow {
@@ -81,9 +163,9 @@ export function ChartTooltip({ active, payload, measure }: Pick<TooltipContentPr
   if (!active || !payload?.length) return null;
   const row = payload[0].payload as { label: string };
   return (
-    <div className="rounded border border-slate-400 bg-white px-3 py-2 text-sm shadow">
+    <div className="rounded border border-mute bg-raised px-3 py-2 text-sm">
       <p className="font-semibold">{row.label}</p>
-      <p className="text-slate-700">{measure}</p>
+      <p className="text-mute">{measure}</p>
       <ul>
         {payload.map((entry) => (
           <li key={String(entry.dataKey)} className="tabular-nums">
@@ -99,8 +181,8 @@ export interface LegendItem {
   label: string;
   color: string;
   dash?: string;
-  /** A short line for line charts, a filled box for areas and bars. */
-  mark: 'line' | 'box';
+  /** A short line for line charts, a filled box for areas and bars, a tick for a mark on a bar. */
+  mark: 'line' | 'box' | 'tick';
   fill?: string;
 }
 
@@ -112,6 +194,8 @@ export function ChartLegend({ items }: { items: LegendItem[] }) {
           <svg width="28" height="12" aria-hidden="true">
             {item.mark === 'line' ? (
               <line x1="0" y1="6" x2="28" y2="6" stroke={item.color} strokeWidth="2.5" strokeDasharray={item.dash} />
+            ) : item.mark === 'tick' ? (
+              <line x1="14" y1="0" x2="14" y2="12" stroke={item.color} strokeWidth="3" />
             ) : (
               <rect
                 x="1"

@@ -30,7 +30,7 @@ The amounts in the plan are never sent to Claude. The plan belongs to Sam, who i
 
 The three models are too close to say that one is better. A wrong guess is the worst kind of miss, because it is a confident answer to a different question.
 
-What this does not show: these are 50 questions about one made-up person, mostly written by Claude and reviewed by Ahmad, asked in English on one day. They score how a question was read, not the explanations. Every miss is in [the full results](evals/results.md).
+What this does not show: these are 50 questions about one made-up person, mostly written by Claude and reviewed by Ahmad, asked in English on one day. They score how a question was read, not the explanations. [The full results](evals/results.md) list every question and explain every miss.
 
 ## What failed and what changed
 

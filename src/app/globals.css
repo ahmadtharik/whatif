@@ -1,17 +1,136 @@
 @import "tailwindcss";
 
+/* The colours come from Foreman's plan page. Body text has at least 7:1 contrast with the ground. */
+@theme {
+  --color-ground: #101314;
+  --color-raised: #23282a;
+  --color-ink: #e9e4d8;
+  --color-mute: #b9b3a3;
+  --color-hot: #ff6a1a;
+  --color-edge: #3b3d3b;
+  --font-sans: var(--font-urbanist), sans-serif;
+  --font-mono: var(--font-dm-mono), monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
 /* Focus is always visible. */
 :focus-visible {
-  outline: 3px solid #1d4ed8;
-  outline-offset: 2px;
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+/* Selected text stays readable on the orange labels and in the charts too. */
+::selection {
+  background: var(--color-hot);
+  color: var(--color-ground);
+}
+.on-hot::selection {
+  background: var(--color-ground);
+  color: var(--color-hot);
+}
+svg text::selection {
+  fill: var(--color-ground);
 }
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900;
+    @apply bg-ground font-sans font-medium text-ink antialiased;
   }
 
   a {
-    @apply text-blue-700 underline underline-offset-2 hover:text-blue-900;
+    @apply underline underline-offset-4 hover:text-hot;
+  }
+
+  button {
+    @apply cursor-pointer;
+  }
+
+  input[type='range'] {
+    @apply h-7 cursor-pointer accent-hot;
+  }
+}
+
+@layer components {
+  .range {
+    appearance: none;
+    background: none;
+    width: 100%;
+    min-width: 0;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 2px;
+    background: #6d6b63;
+  }
+  .range::-moz-range-track {
+    height: 2px;
+    background: #6d6b63;
+  }
+  .range::-webkit-slider-thumb {
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -10px;
+    border-radius: 50%;
+    background: var(--color-hot);
+  }
+  .range::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-hot);
+  }
+
+  .caret::after {
+    content: '';
+    display: inline-block;
+    width: 0.05em;
+    height: 0.8em;
+    margin-left: 0.05em;
+    vertical-align: -0.06em;
+    background: var(--color-hot);
+  }
+  .pop {
+    animation: pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .load {
+    transform-origin: left;
+    animation: load 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  /* Uncovers a finished chart from left to right. Nothing in it moves, so it never shows a wrong amount. */
+  .wipe {
+    animation: wipe 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes load {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes wipe {
+  from {
+    clip-path: inset(-20px 100% -20px 0);
+  }
+  to {
+    clip-path: inset(-20px 0 -20px 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

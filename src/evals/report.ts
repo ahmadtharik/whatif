@@ -39,6 +39,23 @@ export interface ResultsInput {
   tries: Try[];
 }
 
+/** What reading the misses on one question found. Kept in `evals/reviews.json`. */
+export interface Review {
+  id: string;
+  happened: string;
+  /** Why it counts as that kind of miss, and how much it matters. */
+  scored: string;
+  /** The likely cause. Models are not asked why, so this is a reading of the instructions they were given. */
+  why: string;
+  next: string;
+}
+
+/** Reviews belong to one run. Those of another date are left out, because its misses may differ. */
+export interface Reviews {
+  date: string;
+  reviews: Review[];
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const half = Math.floor(sorted.length / 2);
@@ -168,8 +185,81 @@ function misses(input: ResultsInput, models: string[], snapshot: Snapshot): stri
   return table(['ID', 'Question', 'Expected', 'Model', 'Miss', 'What it gave', 'Times'], rows);
 }
 
+/** One line that says how many tries were right and how many questions the misses came from. */
+function summary({ questions, tries }: ResultsInput): string[] {
+  if (tries.length === 0) return [];
+  const wrong = tries.filter((one) => one.outcome !== 'right');
+  if (wrong.length === 0) return [`All ${tries.length} tries were right.`, ''];
+  const ids = new Set(wrong.map((one) => one.id));
+  const named = questions.filter(({ id }) => ids.has(id)).map(({ question }) => `"${escape(question)}"`);
+  const from = ids.size <= 3 && named.length === ids.size ? `: ${named.join(' and ')}` : '';
+  return [
+    `${share(tries.length - wrong.length, tries.length)} tries were right. The other ${wrong.length} came from ${ids.size} ${ids.size === 1 ? 'question' : 'questions'}${from}. [Why each miss happened](#why-each-miss-happened) explains them.`,
+    '',
+  ];
+}
+
+/** Each missed question with what its review found, in the order of the questions. */
+function reviewed({ date, questions, tries }: ResultsInput, given: Reviews | undefined): string {
+  const missed = questions.filter(({ id }) => tries.some((one) => one.id === id && one.outcome !== 'right'));
+  if (missed.length === 0) return 'Nothing was missed.';
+  return missed
+    .map(({ id, question }) => {
+      const own = tries.filter((one) => one.id === id);
+      const wrong = own.filter((one) => one.outcome !== 'right').length;
+      const review = given?.date === date ? given.reviews.find((one) => one.id === id) : undefined;
+      const found = review
+        ? [
+            `**What happened.** ${escape(review.happened)}`,
+            `**How it was scored.** ${escape(review.scored)}`,
+            `**Likely cause.** ${escape(review.why)}`,
+            `**What was done.** ${escape(review.next)}`,
+          ]
+        : ['Not reviewed yet.'];
+      return [`### ${id}: ${escape(question)}`, `Missed in ${wrong} of ${own.length} tries.`, ...found].join('\n\n');
+    })
+    .join('\n\n');
+}
+
+/** Every question with its expected answer and how often each model got it right. */
+function everyQuestion({ questions, tries }: ResultsInput, models: string[], snapshot: Snapshot): string {
+  if (questions.length === 0) return 'None in this run.';
+  return table(
+    ['ID', 'Group', 'Set', 'Question', 'Expected', ...models],
+    questions.map((one) => {
+      const before = one.earlier?.question ?? one.pending?.question;
+      return [
+        escape(one.id),
+        one.group,
+        one.set,
+        `${escape(one.question)}${before === undefined ? '' : ` (after: ${escape(before)})`}`,
+        one.right.map((answer) => escape(expected(answer, snapshot))).join(' or '),
+        ...models.map((model) => {
+          const own = tries.filter((t) => t.model === model && t.id === one.id);
+          return `${own.filter((t) => t.outcome === 'right').length} of ${own.length}`;
+        }),
+      ];
+    }),
+  );
+}
+
+/** The questions for which `counts` is true at least once, with how many tries that was on each model. */
+function countedBy({ questions, tries }: ResultsInput, models: string[], counts: (one: Try) => boolean): string {
+  const rows = questions
+    .filter(({ id }) => tries.some((one) => one.id === id && counts(one)))
+    .map(({ id, question }) => [
+      escape(id),
+      escape(question),
+      ...models.map((model) => {
+        const own = tries.filter((one) => one.model === model && one.id === id);
+        return `${own.filter(counts).length} of ${own.length}`;
+      }),
+    ]);
+  return rows.length === 0 ? 'None.' : table(['ID', 'Question', ...models], rows);
+}
+
 /** The results page in Markdown. Every number comes from `summarise` or a count of the tries. It never names a winner. */
-export function resultsPage(input: ResultsInput, snapshot: Snapshot): string {
+export function resultsPage(input: ResultsInput, snapshot: Snapshot, reviews?: Reviews): string {
   const { date, promptCode, times, questions, tries } = input;
   const summaries = summarise(tries);
   const models = summaries.map((s) => s.model);
@@ -198,20 +288,48 @@ export function resultsPage(input: ResultsInput, snapshot: Snapshot): string {
     '',
     `Run on ${date}. ${questions.length} questions, each asked ${times} ${times === 1 ? 'time' : 'times'} on each model, ${tries.length} tries in all. Prompt and schema code: \`${promptCode}\`.`,
     '',
-    'This page is generated from `evals/results.json`. Do not edit it by hand.',
+    'This page is generated from `evals/results.json` and the reviews in `evals/reviews.json`. Do not edit it by hand.',
     '',
     table(['Model', 'Exact version'], summaries.map((s) => [s.model, escape(s.version)])),
     '',
     '## Score',
     '',
+    ...summary(input),
     scoreTable(summaries),
     ...(close.length > 0 ? ['', ...close] : []),
     '',
+    '## How a try is scored',
+    '',
+    table(
+      ['Result', 'What it means'],
+      [
+        ['Right', 'The query means the same as the expected one, or the model asked or said no as expected. The words of a question back are not scored, and neither is the chart.'],
+        ['Wrong guess', 'It answered with a query that differs from the expected one, or answered when it should have asked or said no. The worst kind, because the visitor gets a confident answer to a different question.'],
+        ['Needless question', 'It asked when the question was already clear.'],
+        ['Wrong no', 'It said no to a question it should answer, or gave the wrong reason for a no.'],
+        ['Failed', 'It gave nothing usable, even after a second try.'],
+      ],
+    ),
+    '',
+    '## Every miss',
+    '',
+    misses(input, models, snapshot),
+    '',
+    '## Why each miss happened',
+    '',
+    'Each miss was compared with the instructions the models were given. The models were not asked why, so each cause is the likely one. No changed instructions were tested.',
+    '',
+    reviewed(input, reviews),
+    '',
     '## Tuning questions',
+    '',
+    'These were used while the instructions were being written, so a high score is expected.',
     '',
     inSet('tuning'),
     '',
     '## Held-out questions',
+    '',
+    'These were not run while the instructions were being changed, so they are the fairer test.',
     '',
     inSet('held-out'),
     '',
@@ -228,9 +346,23 @@ export function resultsPage(input: ResultsInput, snapshot: Snapshot): string {
       summaries.map((s) => [s.model, share(s.charts, s.queries), share(s.secondTries, s.tries), seconds(s.middleMs), seconds(s.slowestMs)]),
     ),
     '',
-    '## Every miss',
+    '## Right answers with a different chart',
     '',
-    misses(input, models, snapshot),
+    'These count as right, because the numbers are the same. The model picked another chart than the expected one.',
+    '',
+    countedBy(input, models, (one) => one.outcome === 'right' && one.chart === false),
+    '',
+    '## Questions that needed a second try',
+    '',
+    'Code checks each reply. When one is not usable, the model gets the errors and one more try.',
+    '',
+    countedBy(input, models, (one) => one.secondTry),
+    '',
+    '## Every question',
+    '',
+    'How many tries each model got right.',
+    '',
+    everyQuestion(input, models, snapshot),
     '',
     '## What this does not show',
     '',
